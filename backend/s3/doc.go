@@ -144,7 +144,7 @@ Prerequisites:
 # AWS SDK
 
 This package uses AWS SDK for Go v2. For more information, see:
-https://aws.github.io/aws-sdk-go-v2/docs/
+https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/
 
 # See Also
 
