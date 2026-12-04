@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `sftp`: the default key exchange list now offers the hybrid post-quantum exchange `mlkem768x25519-sha256` (ML-KEM, NIST FIPS 203) first, ahead of `curve25519-sha256`. Servers that do not support it negotiate the same exchanges as before, and `Options.KeyExchanges` still replaces the default list.
+
 ## [[v7.39.0](https://github.com/C2FO/vfs/releases/tag/v7.39.0)] - 2026-11-30
 ### Security
 - Updated indirect dependencies `go.opentelemetry.io/otel/sdk` and `go.opentelemetry.io/otel/trace` to v1.47.0 (including `testcontainers`) to resolve GHSA-q7gw-24fr-5p69 (CVE-2026-128085).
