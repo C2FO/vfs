@@ -494,6 +494,17 @@ func (o *optionsSuite) TestMarshalOptions() {
 	o.Equal(pw, optStruct.Password, "Password check")
 }
 
+func (o *optionsSuite) TestDefaultKeyExchanges() {
+	o.Require().NotEmpty(defaultSSHConfig.KeyExchanges)
+	o.Equal(ssh.KeyExchangeMLKEM768X25519, defaultSSHConfig.KeyExchanges[0], "hybrid ML-KEM is preferred")
+	o.Contains(defaultSSHConfig.KeyExchanges, ssh.KeyExchangeCurve25519, "classical exchanges remain as fallback")
+
+	o.Equal(defaultSSHConfig.KeyExchanges, getSSHConfig(Options{}).KeyExchanges)
+
+	custom := getSSHConfig(Options{KeyExchanges: []string{"ecdh-sha2-nistp256"}})
+	o.Equal([]string{"ecdh-sha2-nistp256"}, custom.KeyExchanges, "an explicit list replaces the default")
+}
+
 func (o *optionsSuite) TestGetSSHConfig() {
 	tests := []struct {
 		name   string
