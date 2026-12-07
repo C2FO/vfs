@@ -76,6 +76,7 @@ var defaultSSHConfig = &ssh.ClientConfig{
 	},
 	Config: ssh.Config{
 		KeyExchanges: []string{
+			ssh.KeyExchangeMLKEM768X25519,
 			"curve25519-sha256",
 			"curve25519-sha256@libssh.org",
 			"ecdh-sha2-nistp256",
