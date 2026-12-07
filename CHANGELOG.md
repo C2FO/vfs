@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [[v7.40.1](https://github.com/C2FO/vfs/releases/tag/v7.40.1)] - 2026-12-07
 ### Documentation
 - `s3`: point the AWS SDK for Go v2 link in `docs/s3.md` at the current developer guide; the old `aws.github.io/aws-sdk-go-v2/docs/` page returns 404.
 
