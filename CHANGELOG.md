@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- [IS-4677](https://honeycomb.jira.com/browse/IS-4677) CodeQL code scanning now runs through GitHub's org-managed default setup instead of `.github/workflows/codeql.yml`, which is deleted.
+
 ## [[v7.40.1](https://github.com/C2FO/vfs/releases/tag/v7.40.1)] - 2026-12-07
 ### Documentation
 - `s3`: point the AWS SDK for Go v2 link in `docs/s3.md` at the current developer guide; the old `aws.github.io/aws-sdk-go-v2/docs/` page returns 404.

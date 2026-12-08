@@ -311,7 +311,6 @@ When updating Go versions, update these files:
 - **`.github/workflows/go.yml`** - `matrix.go-version` array (latest-1 and latest)
 - **`.github/workflows/golangci-lint.yml`** - `go-version` field
 - **`.github/workflows/go-test-coverage.yml`** - `go-version` field
-- **`.github/workflows/codeql.yml`** - `go-version` field
 - **`.github/workflows/integration.yml`** - `go-version` field
 - **`.github/workflows/docs.yml`** - `go-version` field
 
@@ -405,7 +404,7 @@ All GitHub Actions **must be pinned to specific commit SHAs** for security and r
 ### Workflow Files
 - `.github/workflows/go.yml` - Main test workflow (multi-module, multi-OS, multi-Go-version, `-race`)
 - `.github/workflows/golangci-lint.yml` - Linting workflow (per module)
-- `.github/workflows/codeql.yml` - Security scanning
+- CodeQL code scanning runs through org-level default setup, not a workflow file
 - `.github/workflows/go-test-coverage.yml` - Test coverage enforcement
 - `.github/workflows/integration.yml` - testcontainers conformance (PRs and nightly)
 - `.github/workflows/docs.yml` - Fails PRs whose generated `docs/*.md` pages are out of date (`make docs-check`)
