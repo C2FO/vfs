@@ -15,6 +15,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+
 jobs:
   get_modules:
     name: Get Modules
@@ -81,6 +84,7 @@ jobs:
     needs: [get_modules, test]
     if: always()
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - name: Verify test matrix succeeded
         run: |
