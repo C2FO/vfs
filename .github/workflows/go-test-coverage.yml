@@ -4,6 +4,10 @@ on:
     branches:
       - main
       - v6
+
+permissions:
+  contents: read
+
 jobs:
   check-coverage:
     runs-on: ubuntu-latest
