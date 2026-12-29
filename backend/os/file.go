@@ -20,8 +20,21 @@ const osCrossDeviceLinkError = "invalid cross-device link"
 
 type opener func(filePath string) (*os.File, error)
 
+// openMode selects how the original (non-temp) os file is opened.
+type openMode int
+
+const (
+	// openModeReadWriteCreate opens with O_RDWR|O_CREATE, creating parent directories as needed. Used when the file
+	// may not exist yet.
+	openModeReadWriteCreate openMode = iota
+	// openModeReadOnly opens an existing file with O_RDONLY. It never creates anything and needs no write access.
+	openModeReadOnly
+)
+
 // File implements vfs.File interface for os fs.
 type File struct {
+	// file is the handle to the original file. It may have been opened read-only (see openModeReadOnly), so nothing
+	// may write through it; writes always go to tempFile and replace the original on Close.
 	file        *os.File
 	location    *Location
 	name        string
@@ -32,6 +45,7 @@ type File struct {
 	fileOpener  opener
 	seekCalled  bool
 	readCalled  bool
+	tempDir     string
 }
 
 // Delete unlinks the file returning any error or nil.
@@ -51,8 +65,7 @@ func (f *File) LastModified() (*time.Time, error) {
 		return nil, utils.WrapLastModifiedError(err)
 	}
 
-	statsTime := stats.ModTime()
-	return &statsTime, nil
+	return new(stats.ModTime()), nil
 }
 
 // Name returns the base name of the file path.
@@ -97,8 +110,17 @@ func (f *File) Close() error {
 			return utils.WrapCloseError(err)
 		}
 
-		// get original (os) file, open it if it has not been opened
-		finalFile, err := f.getInternalFile()
+		// get original (os) file, open it if it has not been opened. Only its name is needed for the rename, so an
+		// existing file is opened read-only: replacing it requires write access to its directory, not to the file.
+		mode := openModeReadWriteCreate
+		exists, err := f.Exists()
+		if err != nil {
+			return utils.WrapCloseError(err)
+		}
+		if exists {
+			mode = openModeReadOnly
+		}
+		finalFile, err := f.getInternalFile(mode)
 		if err != nil {
 			return utils.WrapCloseError(err)
 		}
@@ -132,8 +154,8 @@ func (f *File) Read(p []byte) (int, error) {
 			return 0, utils.WrapReadError(fmt.Errorf("failed to read. File does not exist at %s", f))
 		}
 	}
-	// get the file we need, either tempFile or original file
-	useFile, err := f.getInternalFile()
+	// get the file we need, either tempFile or original file (opened read-only; reading must not require write access)
+	useFile, err := f.getInternalFile(openModeReadOnly)
 	if err != nil {
 		return 0, utils.WrapReadError(err)
 	}
@@ -166,9 +188,9 @@ func (f *File) Seek(offset int64, whence int) (int64, error) {
 		return 0, utils.WrapSeekError(err)
 	}
 	if !exists && !f.useTempFile {
-		return 0, utils.WrapSeekError(err)
+		return 0, utils.WrapSeekError(errors.New("cannot seek on non-existent file"))
 	}
-	useFile, err := f.getInternalFile()
+	useFile, err := f.getInternalFile(openModeReadOnly)
 	if err != nil {
 		return 0, utils.WrapSeekError(err)
 	}
@@ -202,7 +224,7 @@ func (f *File) Write(p []byte) (n int, err error) {
 	// useTempFile prevents the immediate update of the file until we Close()
 	f.useTempFile = true
 
-	useFile, err := f.getInternalFile()
+	useFile, err := f.getInternalFile(openModeReadWriteCreate)
 	if err != nil {
 		return 0, utils.WrapWriteError(err)
 	}
@@ -246,8 +268,9 @@ func (f *File) MoveToFile(file vfs.File) error {
 func safeOsRename(srcName, dstName string) error {
 	err := os.Rename(srcName, dstName)
 	if err != nil {
-		e, ok := err.(*os.LinkError)
-		if ok && (e.Err.Error() == osCrossDeviceLinkError || (runtime.GOOS == "windows" && e.Err.Error() == "Access is denied.")) {
+		var e *os.LinkError
+		if errors.As(err, &e) && (e.Err.Error() == osCrossDeviceLinkError ||
+			(runtime.GOOS == "windows" && e.Err.Error() == "Access is denied.")) {
 			// do cross-device renaming
 			if err := osCopy(srcName, dstName); err != nil {
 				return err
@@ -415,6 +438,25 @@ func openOSFile(filePath string) (*os.File, error) {
 	return file, err
 }
 
+// openOSFileReadOnly opens an existing file for reading only. Unlike openOSFile it never creates the file or its
+// parent directories, and it does not require write permission on the file.
+func openOSFileReadOnly(filePath string) (*os.File, error) {
+	return os.Open(filePath) //nolint:gosec
+}
+
+// openOriginal opens the underlying (non-temp) os file in the given mode. A custom fileOpener, if set,
+// overrides the default for both modes.
+func (f *File) openOriginal(mode openMode) (*os.File, error) {
+	openFunc := openOSFile
+	if mode == openModeReadOnly {
+		openFunc = openOSFileReadOnly
+	}
+	if f.fileOpener != nil {
+		openFunc = f.fileOpener
+	}
+	return openFunc(osFilePath(f))
+}
+
 func ensureDir(location vfs.Location) error {
 	if exists, err := location.Exists(); err != nil {
 		return err
@@ -430,17 +472,14 @@ func ensureDir(location vfs.Location) error {
 // opening its file descriptor to the current cursor position.
 // If cursor is (0,0), just begin writing to new temp file.
 // No need to copy original first.
-func (f *File) getInternalFile() (*os.File, error) {
+//
+// mode applies only when the original file (not the temp file) is returned and it is not already open; an open handle
+// keeps the mode it was first opened with.
+func (f *File) getInternalFile(mode openMode) (*os.File, error) {
 	// this is the use case of vfs.file
 	if !f.useTempFile {
 		if f.file == nil {
-			// replace default file opener, is set in struct
-			openFunc := openOSFile
-			if f.fileOpener != nil {
-				openFunc = f.fileOpener
-			}
-
-			finalFile, err := openFunc(osFilePath(f))
+			finalFile, err := f.openOriginal(mode)
 			if err != nil {
 				return nil, err
 			}
@@ -461,15 +500,26 @@ func (f *File) getInternalFile() (*os.File, error) {
 }
 
 func (f *File) copyToLocalTempReader() (*os.File, error) {
-	tmpFile, err := os.CreateTemp("", fmt.Sprintf("%s.%d", f.Name(), time.Now().UnixNano()))
+	filePath := osFilePath(f)
+
+	tempDir, err := f.selectTempDir(filePath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to select temp directory for %s: %w", filePath, err)
 	}
 
-	exists, err := f.Exists()
+	tmpFile, err := os.CreateTemp(tempDir, ".vfs-*.tmp")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create temp file for %s: %w", filePath, err)
 	}
+
+	// Clean up temp file on any error after this point
+	ok := false
+	defer func() {
+		if !ok {
+			_ = tmpFile.Close()
+			_ = os.Remove(tmpFile.Name())
+		}
+	}()
 
 	// If file exists AND we've called Seek or Read first, any subsequent writes should edit the file (temp),
 	// so we copy the original file to the temp file then set the cursor position on the temp file to the current position.
@@ -478,13 +528,13 @@ func (f *File) copyToLocalTempReader() (*os.File, error) {
 	// So imagine we have a file with content "hello world" and we call Seek(6, 0) and then Write([]byte("there")), the
 	// temp file should have "hello there" and not "there".  Then finally when Close is called, the temp file is renamed
 	// to the original file.  This code ensures that scenario works as expected.
+	exists, err := f.Exists()
+	if err != nil {
+		return nil, err
+	}
 	if exists && (f.seekCalled || f.readCalled) {
-		openFunc := openOSFile
-		if f.fileOpener != nil {
-			openFunc = f.fileOpener
-		}
-
-		actualFile, err := openFunc(osFilePath(f))
+		// the original is only read here, so it must not require write access
+		actualFile, err := f.openOriginal(openModeReadOnly)
 		if err != nil {
 			return nil, err
 		}
@@ -493,20 +543,76 @@ func (f *File) copyToLocalTempReader() (*os.File, error) {
 			return nil, err
 		}
 
-		if f.cursorPos > 0 {
-			// match cursor position in tmep file
-			if _, err := tmpFile.Seek(f.cursorPos, 0); err != nil {
-				return nil, err
-			}
+		// io.Copy left the temp file at EOF, so reposition even for offset zero
+		if _, err := tmpFile.Seek(f.cursorPos, 0); err != nil {
+			return nil, err
 		}
 	}
 
+	ok = true
 	return tmpFile, nil
 }
 
-func osFilePath(f vfs.File) string {
-	if runtime.GOOS == "windows" {
-		return f.Location().Authority().String() + filepath.FromSlash(f.Path())
+// selectTempDir determines the best directory for creating a temporary file.
+// Priority:
+//  1. User-specified tempDir (via WithTempDir option)
+//  2. System temp dir, if on the same device/volume as the target file
+//  3. Target file's parent directory (last resort; may be visible to file watchers)
+func (f *File) selectTempDir(targetPath string) (string, error) {
+	if f.tempDir != "" {
+		if err := os.MkdirAll(f.tempDir, 0750); err != nil {
+			return "", fmt.Errorf("cannot create specified temp dir %s: %w", f.tempDir, err)
+		}
+		return f.tempDir, nil
 	}
-	return f.Path()
+
+	osTempDir := os.TempDir()
+	same, err := areSameVolumeOrDevice(targetPath, osTempDir)
+	if err == nil && same {
+		return osTempDir, nil
+	}
+
+	// Fall back to target's parent directory — guaranteed same device
+	targetDir := filepath.Dir(targetPath)
+	if err := os.MkdirAll(targetDir, 0750); err != nil {
+		return "", fmt.Errorf("cannot create target directory %s: %w", targetDir, err)
+	}
+	return targetDir, nil
+}
+
+// areSameVolumeOrDevice checks if two paths reside on the same volume (Windows)
+// or device (Unix).
+func areSameVolumeOrDevice(path1, path2 string) (bool, error) {
+	vol1, err := getVolumeOrDevice(path1)
+	if err != nil {
+		return false, err
+	}
+	vol2, err := getVolumeOrDevice(path2)
+	if err != nil {
+		return false, err
+	}
+	return vol1 == vol2, nil
+}
+
+// osFilePath converts a VFS file path back to a native OS path.
+// On Windows, the internal path /C:/foo/bar.txt becomes C:\foo\bar.txt.
+func osFilePath(f vfs.File) string {
+	return toNativeOSPath(f.Path())
+}
+
+// toNativeOSPath converts an internal forward-slash path to a native OS path.
+// On Windows, strips the leading "/" before a drive letter and converts slashes.
+//
+// NOTE: mirrors vfsPathToNativeOS in
+// contrib/vfsevents/watchers/fsnotify/fsnotify.go, which can't import this
+// unexported helper across module boundaries; keep both in sync if the
+// Windows drive-letter handling changes.
+func toNativeOSPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	if runtime.GOOS == "windows" && len(p) >= 3 && p[0] == '/' && p[2] == ':' {
+		p = p[1:]
+	}
+	return filepath.FromSlash(p)
 }

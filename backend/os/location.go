@@ -6,13 +6,17 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/utils"
 	"github.com/c2fo/vfs/v7/utils/authority"
+)
+
+var (
+	errLocationRequired = errors.New("non-nil os.Location pointer is required")
+	errPathRequired     = errors.New("non-empty string path is required")
 )
 
 // Location implements the vfs.Location interface specific to OS fs.
@@ -26,11 +30,11 @@ type Location struct {
 // argument is expected to be a relative path to the location's current path.
 func (l *Location) NewFile(fileName string, opts ...options.NewFileOption) (vfs.File, error) {
 	if l == nil {
-		return nil, errors.New("non-nil os.Location pointer is required")
+		return nil, errLocationRequired
 	}
 
 	if fileName == "" {
-		return nil, errors.New("non-empty string filePath is required")
+		return nil, errPathRequired
 	}
 
 	fileName = filepath.ToSlash(fileName)
@@ -101,7 +105,7 @@ func (l *Location) fileList(testEval fileTest) ([]string, error) {
 	// systems. If the user cares about the distinction between directories that are empty, vs non-existent then
 	// Location.Exists() should be used first.
 	if exists {
-		entries, err := os.ReadDir(l.Path())
+		entries, err := os.ReadDir(osLocationPath(l))
 		if err != nil {
 			return files, err
 		}
@@ -150,16 +154,15 @@ func (l *Location) String() string {
 	return l.URI()
 }
 
-// NewLocation makes a copy of the underlying Location, then modifies its path by calling ChangeDir with the
-// relativePath argument, returning the resulting location. The only possible errors come from the call to
-// ChangeDir.
+// NewLocation returns a new Location for relativePath, resolved against the current Location's path. The current
+// Location is not modified.
 func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 	if l == nil {
-		return nil, errors.New("non-nil os.Location pointer is required")
+		return nil, errLocationRequired
 	}
 
 	if relativePath == "" {
-		return nil, errors.New("non-empty string relativePath is required")
+		return nil, errPathRequired
 	}
 
 	if err := utils.ValidateRelativeLocationPath(relativePath); err != nil {
@@ -179,8 +182,5 @@ func (l *Location) FileSystem() vfs.FileSystem {
 }
 
 func osLocationPath(l vfs.Location) string {
-	if runtime.GOOS == "windows" {
-		return l.Authority().String() + filepath.FromSlash(l.Path())
-	}
-	return l.Path()
+	return toNativeOSPath(l.Path())
 }

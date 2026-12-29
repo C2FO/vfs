@@ -15,17 +15,20 @@ import (
 	"github.com/c2fo/vfs/v7"
 )
 
+var (
+	// ErrBadAbsFilePath is returned when a file path is not absolute
+	ErrBadAbsFilePath = errors.New("absolute file path is invalid - must include leading slash and may not include trailing slash")
+	// ErrBadRelFilePath is returned when a file path is not relative
+	ErrBadRelFilePath = errors.New("relative file path is invalid - may not include leading or trailing slashes")
+	// ErrBadAbsLocationPath is returned when a file path is not absolute
+	ErrBadAbsLocationPath = errors.New("absolute location path is invalid - must include leading and trailing slashes")
+	// ErrBadRelLocationPath is returned when a file path is not relative
+	ErrBadRelLocationPath = errors.New("relative location path is invalid - may not include leading slash but must include trailing slash")
+	// ErrBadPrefix is returned when a prefix is not relative or ends in / or is empty
+	ErrBadPrefix = errors.New("prefix is invalid - may not include leading or trailing slashes and may not be empty")
+)
+
 const (
-	// ErrBadAbsFilePath constant is returned when a file path is not absolute
-	ErrBadAbsFilePath = "absolute file path is invalid - must include leading slash and may not include trailing slash"
-	// ErrBadRelFilePath constant is returned when a file path is not relative
-	ErrBadRelFilePath = "relative file path is invalid - may not include leading or trailing slashes"
-	// ErrBadAbsLocationPath constant is returned when a file path is not absolute
-	ErrBadAbsLocationPath = "absolute location path is invalid - must include leading and trailing slashes"
-	// ErrBadRelLocationPath constant is returned when a file path is not relative
-	ErrBadRelLocationPath = "relative location path is invalid - may not include leading slash but must include trailing slash"
-	// ErrBadPrefix constant is returned when a prefix is not relative or ends in / or is empty
-	ErrBadPrefix = "prefix is invalid - may not include leading or trailing slashes and may not be empty"
 	// TouchCopyMinBufferSize min buffer size used in TouchCopyBuffered in bytes
 	TouchCopyMinBufferSize = 262144
 )
@@ -49,7 +52,7 @@ func RemoveLeadingSlash(path string) string {
 // ValidateAbsoluteFilePath ensures that a file path has a leading slash but not a trailing slash
 func ValidateAbsoluteFilePath(name string) error {
 	if !strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") {
-		return errors.New(ErrBadAbsFilePath)
+		return ErrBadAbsFilePath
 	}
 	return nil
 }
@@ -57,7 +60,7 @@ func ValidateAbsoluteFilePath(name string) error {
 // ValidateRelativeFilePath ensures that a file path has neither leading nor trailing slashes
 func ValidateRelativeFilePath(name string) error {
 	if name == "" || name == "." || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") {
-		return errors.New(ErrBadRelFilePath)
+		return ErrBadRelFilePath
 	}
 	return nil
 }
@@ -65,7 +68,7 @@ func ValidateRelativeFilePath(name string) error {
 // ValidateAbsoluteLocationPath ensure that a file path has both leading and trailing slashes
 func ValidateAbsoluteLocationPath(name string) error {
 	if !strings.HasPrefix(name, "/") || !strings.HasSuffix(name, "/") {
-		return errors.New(ErrBadAbsLocationPath)
+		return ErrBadAbsLocationPath
 	}
 	return nil
 }
@@ -73,7 +76,7 @@ func ValidateAbsoluteLocationPath(name string) error {
 // ValidateRelativeLocationPath ensure that a file path has no leading slash but has a trailing slash
 func ValidateRelativeLocationPath(name string) error {
 	if strings.HasPrefix(name, "/") || !strings.HasSuffix(name, "/") {
-		return errors.New(ErrBadRelLocationPath)
+		return ErrBadRelLocationPath
 	}
 	return nil
 }
@@ -82,7 +85,7 @@ func ValidateRelativeLocationPath(name string) error {
 // may not be empty but unlike relative file path, *may* be simply "."
 func ValidatePrefix(prefix string) error {
 	if prefix == "" || strings.HasPrefix(prefix, "/") || strings.HasSuffix(prefix, "/") {
-		return errors.New(ErrBadPrefix)
+		return ErrBadPrefix
 	}
 	return nil
 }
@@ -165,6 +168,7 @@ func PathToURI(p string) (string, error) {
 
 // TouchCopy is a wrapper around io.Copy which ensures that even empty source files (reader) will get written as an
 // empty file. It guarantees a Write() call on the target file.
+//
 // Deprecated: Use TouchCopyBuffer Instead
 func TouchCopy(writer io.Writer, reader io.Reader) error {
 	size, err := io.Copy(writer, reader)
@@ -180,14 +184,63 @@ func TouchCopy(writer io.Writer, reader io.Reader) error {
 	return nil
 }
 
+// SequentialWriter is implemented by files that stage writes locally (for example s3, gs, and azure) and can skip that
+// staging when the caller promises one sequential write stream followed by Close.
+type SequentialWriter interface {
+	// BeginSequentialWrite tells the file that a single sequential write stream is about to start and that it will not
+	// be sought or read until it is closed. It returns a function that ends the hint, which is always non-nil and safe
+	// to call even when the file ignored the hint (for example because it was already written to).
+	BeginSequentialWrite() (end func())
+}
+
+// BeginSequentialWrite calls SequentialWriter.BeginSequentialWrite when w implements it. Otherwise it does nothing.
+// The returned function is always non-nil and should be called, typically with defer, when the write stream is done.
+func BeginSequentialWrite(w io.Writer) (end func()) {
+	if sw, ok := w.(SequentialWriter); ok {
+		if e := sw.BeginSequentialWrite(); e != nil {
+			return e
+		}
+	}
+	return func() {}
+}
+
+// WriteAborter is implemented by files (for example s3, gs, and azure) whose in-flight upload can be abandoned when a
+// caller's write stream stops early with an error, so a subsequent Close reports err instead of committing a truncated object.
+type WriteAborter interface {
+	// AbortWrite abandons any active write session on the file and latches err so subsequent operations and Close
+	// report it without committing partial data. It is a no-op when err is nil or no write has started.
+	AbortWrite(err error)
+}
+
+// AbortWrite calls WriteAborter.AbortWrite when err is non-nil and w implements WriteAborter. Otherwise it does
+// nothing. Callers streaming from a fallible reader into an s3, gs, or azure file (for example with io.Copy and a
+// deferred Close) can call AbortWrite on copy failure so Close does not commit a partial object.
+func AbortWrite(w io.Writer, err error) {
+	if err == nil {
+		return
+	}
+	if wa, ok := w.(WriteAborter); ok {
+		wa.AbortWrite(err)
+	}
+}
+
 // TouchCopyBuffered is a wrapper around io.CopyBuffer which ensures that even empty source files (reader) will get written as an
 // empty file. It guarantees a Write() call on the target file.
 // bufferSize is in bytes and if is less than TouchCopyMinBufferSize will result in a buffer of size TouchCopyMinBufferSize
 // bytes. If bufferSize is > TouchCopyMinBufferSize it will result in a buffer of size bufferSize bytes
-func TouchCopyBuffered(writer io.Writer, reader io.Reader, bufferSize int) error {
+//
+// When writer is an s3, gs, or azure file that has not been written, seeked or read yet, the copy streams to the remote without a
+// local temporary file, and a mid-copy read or write failure abandons the upload so Close will not commit a partial object.
+// Such a file cannot be sought or read until it is closed, so callers must Close writer after the copy, as every VFS
+// CopyToFile implementation does.
+func TouchCopyBuffered(writer io.Writer, reader io.Reader, bufferSize int) (err error) {
 	var buffer []byte
 	var size int64
-	var err error
+
+	// a single sequential copy never needs the backend's local write buffer; if the copy fails after writing began,
+	// abandon any in-flight upload rather than letting a deferred Close commit a truncated object
+	defer BeginSequentialWrite(writer)()
+	defer func() { AbortWrite(writer, err) }()
 
 	if bufferSize <= 0 {
 		// Use TouchCopyMinBufferSize
@@ -268,5 +321,5 @@ func EncodeURI(scheme, username, hostport, path string) string {
 
 // Ptr returns a pointer to the given value.
 func Ptr[T any](value T) *T {
-	return &value
+	return new(value)
 }

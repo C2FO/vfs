@@ -1,10 +1,15 @@
 package utils_test
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -28,6 +33,21 @@ type slashTest struct {
 	path     string
 	expected string
 	message  string
+}
+
+func (s *utilsSuite) TestPtr() {
+	str := "value"
+	strPtr := utils.Ptr(str)
+	s.Require().NotNil(strPtr)
+	s.Equal(str, *strPtr)
+	s.NotSame(&str, strPtr, "Ptr returns a pointer to a copy, not to the argument")
+
+	zeroPtr := utils.Ptr(0)
+	s.Require().NotNil(zeroPtr)
+	s.Zero(*zeroPtr)
+
+	first, second := utils.Ptr(1), utils.Ptr(1)
+	s.NotSame(first, second, "each call returns a distinct pointer")
 }
 
 func (s *utilsSuite) TestEnsureTrailingSlash() {
@@ -233,9 +253,9 @@ func (s *utilsSuite) TestValidateAbsFilePath() {
 		s.Run(validationTest.message, func() {
 			err := utils.ValidateAbsoluteFilePath(validationTest.path)
 			if !validationTest.passExpected {
-				s.EqualError(err, utils.ErrBadAbsFilePath, validationTest.message)
+				s.Require().ErrorIs(err, utils.ErrBadAbsFilePath, validationTest.message)
 			} else {
-				s.NoError(err, validationTest.message)
+				s.Require().NoError(err, validationTest.message)
 			}
 		})
 	}
@@ -299,9 +319,9 @@ func (s *utilsSuite) TestValidateAbsLocationPath() {
 		s.Run(validationTest.message, func() {
 			err := utils.ValidateAbsoluteLocationPath(validationTest.path)
 			if !validationTest.passExpected {
-				s.EqualError(err, utils.ErrBadAbsLocationPath, validationTest.message)
+				s.Require().ErrorIs(err, utils.ErrBadAbsLocationPath, validationTest.message)
 			} else {
-				s.NoError(err, validationTest.message)
+				s.Require().NoError(err, validationTest.message)
 			}
 		})
 	}
@@ -365,9 +385,9 @@ func (s *utilsSuite) TestValidateRelFilePath() {
 		s.Run(validationTest.message, func() {
 			err := utils.ValidateRelativeFilePath(validationTest.path)
 			if !validationTest.passExpected {
-				s.EqualError(err, utils.ErrBadRelFilePath, validationTest.message)
+				s.Require().ErrorIs(err, utils.ErrBadRelFilePath, validationTest.message)
 			} else {
-				s.NoError(err, validationTest.message)
+				s.Require().NoError(err, validationTest.message)
 			}
 		})
 	}
@@ -431,9 +451,9 @@ func (s *utilsSuite) TestValidateRelLocationPath() {
 		s.Run(validationTest.message, func() {
 			err := utils.ValidateRelativeLocationPath(validationTest.path)
 			if !validationTest.passExpected {
-				s.EqualError(err, utils.ErrBadRelLocationPath, validationTest.message)
+				s.Require().ErrorIs(err, utils.ErrBadRelLocationPath, validationTest.message)
 			} else {
-				s.NoError(err, validationTest.message)
+				s.Require().NoError(err, validationTest.message)
 			}
 		})
 	}
@@ -521,23 +541,21 @@ func (s *utilsSuite) TestValidatePrefix() {
 		s.Run(validationTest.message, func() {
 			err := utils.ValidatePrefix(validationTest.prefix)
 			if !validationTest.passExpected {
-				s.EqualError(err, utils.ErrBadPrefix, validationTest.message)
+				s.Require().ErrorIs(err, utils.ErrBadPrefix, validationTest.message)
 			} else {
-				s.NoError(err, validationTest.message)
+				s.Require().NoError(err, validationTest.message)
 			}
 		})
 	}
 }
 
-type URITest struct {
-	path     string
-	expected string
-	message  string
-	isRegex  bool
-}
-
 func (s *utilsSuite) TestPathToURI() {
-	tests := []URITest{
+	tests := []struct {
+		path     string
+		expected string
+		message  string
+		isRegex  bool
+	}{
 		{
 			path:     "/absolute/path/",
 			expected: "file:///absolute/path/",
@@ -610,39 +628,39 @@ func (s *utilsSuite) TestPathToURI() {
 
 	// parse path with null character
 	_, err := utils.PathToURI(fmt.Sprintf("/some%s/path/", string(nullChar)))
-	s.EqualError(err, "parse \"/some\\x00/path/\": net/url: invalid control character in URL", "expected error on ctrl char in path")
+	s.Require().EqualError(err, "parse \"/some\\x00/path/\": net/url: invalid control character in URL", "expected error on ctrl char in path")
 }
 
 func (s *utilsSuite) TestGetURI() {
 	// set up mocks
-	mockFs1 := new(mocks.FileSystem)
+	mockFs1 := mocks.NewFileSystem(s.T())
 	mockFs1.EXPECT().Scheme().Return("file")
 
-	mockLoc1 := new(mocks.Location)
+	mockLoc1 := mocks.NewLocation(s.T())
 
 	auth, err := authority.NewAuthority("")
-	s.NoError(err)
+	s.Require().NoError(err)
 
 	mockLoc1.EXPECT().Path().Return("/some/path/to/")
 	mockLoc1.EXPECT().Authority().Return(auth)
 	mockLoc1.EXPECT().FileSystem().Return(mockFs1)
 
-	mockFile1 := new(mocks.File)
+	mockFile1 := mocks.NewFile(s.T())
 	mockFile1.EXPECT().Path().Return("/some/path/to/file.txt")
 	mockFile1.EXPECT().Location().Return(mockLoc1)
 
-	mockFs2 := new(mocks.FileSystem)
+	mockFs2 := mocks.NewFileSystem(s.T())
 	mockFs2.EXPECT().Scheme().Return("s3")
 
 	auth2, err := authority.NewAuthority("mybucket")
-	s.NoError(err)
+	s.Require().NoError(err)
 
-	mockLoc2 := new(mocks.Location)
+	mockLoc2 := mocks.NewLocation(s.T())
 	mockLoc2.EXPECT().Path().Return("/this/path/to/")
 	mockLoc2.EXPECT().Authority().Return(auth2)
 	mockLoc2.EXPECT().FileSystem().Return(mockFs2)
 
-	mockFile2 := new(mocks.File)
+	mockFile2 := mocks.NewFile(s.T())
 	mockFile2.EXPECT().Path().Return("/this/path/to/file.txt")
 	mockFile2.EXPECT().Location().Return(mockLoc2)
 
@@ -658,7 +676,7 @@ func (s *utilsSuite) TestGetURI() {
 func (s *utilsSuite) TestTouchCopy() {
 	// write out blank file
 	tmpfile, err := os.CreateTemp("", "utils_test")
-	s.NoError(err, "unexpected temp file setup error")
+	s.Require().NoError(err, "unexpected temp file setup error")
 	defer func() {
 		err := os.Remove(tmpfile.Name())
 		if err != nil {
@@ -667,75 +685,184 @@ func (s *utilsSuite) TestTouchCopy() {
 	}()
 
 	_, err = tmpfile.Write([]byte{})
-	s.NoError(err, "unexpected temp file writing error")
+	s.Require().NoError(err, "unexpected temp file writing error")
 	err = tmpfile.Close()
-	s.NoError(err, "unexpected temp file close error")
+	s.Require().NoError(err, "unexpected temp file close error")
 
 	// setup reader vfs.File
 	osfs := _os.FileSystem{}
 	reader, err := osfs.NewFile("", tmpfile.Name())
-	s.NoError(err, "unexpected error creating vfs.File reader")
+	s.Require().NoError(err, "unexpected error creating vfs.File reader")
 
 	// setup writer vfs.File
 	writer, err := osfs.NewFile("", tmpfile.Name()+".new")
-	s.NoError(err, "unexpected error creating vfs.File writer")
+	s.Require().NoError(err, "unexpected error creating vfs.File writer")
 
 	buffer := make([]byte, utils.TouchCopyMinBufferSize)
 	byteCount, err := io.CopyBuffer(writer, reader, buffer)
-	s.NoError(err, "unexpected doing io.Copy")
+	s.Require().NoError(err, "unexpected doing io.Copy")
 	s.Zero(byteCount, "should be no content")
 
 	// writer file should not exist
-	_, err = os.Stat(writer.Path())
-	s.Error(err, "should have failed stat")
-	s.ErrorIs(err, os.ErrNotExist, "should be not exists")
+	_, err = os.Stat(nativeOSPath(writer.Path()))
+	s.Require().Error(err, "should have failed stat")
+	s.Require().ErrorIs(err, os.ErrNotExist, "should be not exists")
 
 	// now with TouchCopy
 	_, err = reader.Seek(0, 0) // reset reader
-	s.NoError(err, "unexpected error resetting vfs.File reader")
+	s.Require().NoError(err, "unexpected error resetting vfs.File reader")
 	err = utils.TouchCopyBuffered(writer, reader, 0)
-	s.NoError(err, "unexpected error running TouchCopy()")
+	s.Require().NoError(err, "unexpected error running TouchCopy()")
 	defer func() {
 		err := writer.Delete()
 		if err != nil {
 			panic(err)
 		}
 	}()
-	s.NoError(writer.Close())
+	s.Require().NoError(writer.Close())
 
 	// writer file should exist
-	fi, err := os.Stat(writer.Path())
-	s.NoError(err, "file should exist, so no error")
+	fi, err := os.Stat(nativeOSPath(writer.Path()))
+	s.Require().NoError(err, "file should exist, so no error")
 	if fi != nil {
 		s.Zero(fi.Size(), "file should be zero length")
 	}
 
 	// TouchCopy on file that actually has data
 	_, err = reader.Write([]byte("blah"))
-	s.NoError(err)
+	s.Require().NoError(err)
 	_ = reader.Close()
 	_, _ = reader.Seek(0, 0)
 
 	err = utils.TouchCopyBuffered(writer, reader, 0)
-	s.NoError(err, "unexpected error running TouchCopy()")
-	fi, err = os.Stat(writer.Path())
-	s.NoError(err, "file should exist, so no error")
+	s.Require().NoError(err, "unexpected error running TouchCopy()")
+	fi, err = os.Stat(nativeOSPath(writer.Path()))
+	s.Require().NoError(err, "file should exist, so no error")
 	s.NotZero(fi, "file should have a non-zero byte size")
 
-	s.NoError(reader.Close())
+	s.Require().NoError(reader.Close())
 
 	// TouchCopy should fail on a reader.Size() error
 	nonexistentFile := path.Join(writer.Path(), "nonexistent.file")
 	noFile, err := osfs.NewFile("", nonexistentFile)
-	s.NoError(err, "unexpected error creating vfs.File reader for non-existent file")
+	s.Require().NoError(err, "unexpected error creating vfs.File reader for non-existent file")
 	err = utils.TouchCopyBuffered(writer, noFile, 0)
-	s.Error(err, "expected error running TouchCopy() using non-existent reader")
+	s.Require().Error(err, "expected error running TouchCopy() using non-existent reader")
+}
+
+// streamTrackingWriter records whether the write buffer hook claimed it, whether it was reset, and any abort error.
+type streamTrackingWriter struct {
+	enabledDuringWrite []bool
+	enabled            bool
+	resets             int
+	abortErr           error
+}
+
+func (w *streamTrackingWriter) Write(p []byte) (int, error) {
+	w.enabledDuringWrite = append(w.enabledDuringWrite, w.enabled)
+	return len(p), nil
+}
+
+func (w *streamTrackingWriter) BeginSequentialWrite() func() {
+	w.enabled = true
+	return func() {
+		w.enabled = false
+		w.resets++
+	}
+}
+
+func (w *streamTrackingWriter) AbortWrite(err error) {
+	w.abortErr = err
+}
+
+type errAfterChunkReader struct {
+	chunk string
+	err   error
+	sent  bool
+}
+
+func (r *errAfterChunkReader) Read(p []byte) (int, error) {
+	if !r.sent {
+		r.sent = true
+		return copy(p, r.chunk), nil
+	}
+	return 0, r.err
+}
+
+type nilEndWriter struct{ io.Writer }
+
+func (nilEndWriter) BeginSequentialWrite() func() { return nil }
+
+func (s *utilsSuite) TestBeginSequentialWriteAndAbortWrite() {
+	tests := []struct {
+		name   string
+		writer io.Writer
+	}{
+		{name: "writer without the interface gets a no-op end", writer: &bytes.Buffer{}},
+		{name: "writer returning a nil end gets a no-op end", writer: nilEndWriter{Writer: io.Discard}},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			end := utils.BeginSequentialWrite(tt.writer)
+			s.Require().NotNil(end)
+			s.NotPanics(end)
+			s.NotPanics(func() { utils.AbortWrite(tt.writer, errors.New("ignored")) })
+		})
+	}
+
+	boom := errors.New("boom")
+	tracked := &streamTrackingWriter{}
+	end := utils.BeginSequentialWrite(tracked)
+	s.True(tracked.enabled)
+	end()
+	s.False(tracked.enabled)
+
+	utils.AbortWrite(tracked, nil)
+	s.Require().NoError(tracked.abortErr)
+	utils.AbortWrite(tracked, boom)
+	s.Require().ErrorIs(tracked.abortErr, boom)
+}
+
+func (s *utilsSuite) TestTouchCopyBufferedBeginsSequentialWrite() {
+	boom := errors.New("read failed")
+	tests := []struct {
+		name        string
+		reader      io.Reader
+		expectedErr error
+	}{
+		{name: "non-empty copy streams then resets", reader: strings.NewReader("some content")},
+		{name: "empty copy streams the zero-byte write then resets", reader: strings.NewReader("")},
+		{
+			name:        "mid-copy reader error aborts the writer",
+			reader:      &errAfterChunkReader{chunk: "partial", err: boom},
+			expectedErr: boom,
+		},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			w := &streamTrackingWriter{}
+			err := utils.TouchCopyBuffered(w, tt.reader, 0)
+			if tt.expectedErr != nil {
+				s.Require().ErrorIs(err, tt.expectedErr)
+				s.Require().ErrorIs(w.abortErr, tt.expectedErr)
+			} else {
+				s.Require().NoError(err)
+				s.Require().NoError(w.abortErr)
+			}
+			s.Require().NotEmpty(w.enabledDuringWrite)
+			for _, enabled := range w.enabledDuringWrite {
+				s.True(enabled, "write buffer hook should be active during the copy")
+			}
+			s.False(w.enabled)
+			s.Equal(1, w.resets)
+		})
+	}
 }
 
 func (s *utilsSuite) TestTouchCopyBufferedDefaultBufferSize() {
 	// write out blank file
 	tmpfile, err := os.CreateTemp("", "utils_test")
-	s.NoError(err, "unexpected temp file setup error")
+	s.Require().NoError(err, "unexpected temp file setup error")
 	defer func() {
 		err := os.Remove(tmpfile.Name())
 		if err != nil {
@@ -744,75 +871,75 @@ func (s *utilsSuite) TestTouchCopyBufferedDefaultBufferSize() {
 	}()
 
 	_, err = tmpfile.Write([]byte{})
-	s.NoError(err, "unexpected temp file writing error")
+	s.Require().NoError(err, "unexpected temp file writing error")
 	err = tmpfile.Close()
-	s.NoError(err, "unexpected temp file close error")
+	s.Require().NoError(err, "unexpected temp file close error")
 
 	// setup reader vfs.File
 	osfs := _os.FileSystem{}
 	reader, err := osfs.NewFile("", tmpfile.Name())
-	s.NoError(err, "unexpected error creating vfs.File reader")
+	s.Require().NoError(err, "unexpected error creating vfs.File reader")
 
 	// setup writer vfs.File
 	writer, err := osfs.NewFile("", tmpfile.Name()+".new")
-	s.NoError(err, "unexpected error creating vfs.File writer")
+	s.Require().NoError(err, "unexpected error creating vfs.File writer")
 
 	buffer := make([]byte, utils.TouchCopyMinBufferSize)
 	byteCount, err := io.CopyBuffer(writer, reader, buffer)
-	s.NoError(err, "unexpected doing io.Copy")
+	s.Require().NoError(err, "unexpected doing io.Copy")
 	s.Zero(byteCount, "should be no content")
 
 	// writer file should not exist
-	_, err = os.Stat(writer.Path())
-	s.Error(err, "should have failed stat")
-	s.ErrorIs(err, os.ErrNotExist, "should be not exists")
+	_, err = os.Stat(nativeOSPath(writer.Path()))
+	s.Require().Error(err, "should have failed stat")
+	s.Require().ErrorIs(err, os.ErrNotExist, "should be not exists")
 
 	// now with TouchCopyBuffered
 	_, err = reader.Seek(0, 0) // reset reader
-	s.NoError(err, "unexpected error resetting vfs.File reader")
+	s.Require().NoError(err, "unexpected error resetting vfs.File reader")
 	err = utils.TouchCopyBuffered(writer, reader, 0)
-	s.NoError(err, "unexpected error running TouchCopyBuffered()")
+	s.Require().NoError(err, "unexpected error running TouchCopyBuffered()")
 	defer func() {
 		err := writer.Delete()
 		if err != nil {
 			panic(err)
 		}
 	}()
-	s.NoError(writer.Close())
+	s.Require().NoError(writer.Close())
 
 	// writer file should exist
-	fi, err := os.Stat(writer.Path())
-	s.NoError(err, "file should exist, so no error")
+	fi, err := os.Stat(nativeOSPath(writer.Path()))
+	s.Require().NoError(err, "file should exist, so no error")
 	if fi != nil {
 		s.Zero(fi.Size(), "file should be zero length")
 	}
 
 	// TouchCopyBuffered on file that actually has data
 	_, err = reader.Write([]byte("blah"))
-	s.NoError(err)
+	s.Require().NoError(err)
 	_ = reader.Close()
 	_, _ = reader.Seek(0, 0)
 
 	err = utils.TouchCopyBuffered(writer, reader, 0)
-	s.NoError(err, "unexpected error running TouchCopyBuffered()")
-	fi, err = os.Stat(writer.Path())
-	s.NoError(err, "file should exist, so no error")
+	s.Require().NoError(err, "unexpected error running TouchCopyBuffered()")
+	fi, err = os.Stat(nativeOSPath(writer.Path()))
+	s.Require().NoError(err, "file should exist, so no error")
 	s.NotZero(fi, "file should have a non-zero byte size")
 
-	s.NoError(reader.Close())
+	s.Require().NoError(reader.Close())
 
 	// TouchCopyBuffered should fail on a reader.Size() error
 	nonexistentFile := path.Join(writer.Path(), "nonexistent.file")
 	noFile, err := osfs.NewFile("", nonexistentFile)
-	s.NoError(err, "unexpected error creating vfs.File reader for non-existent file")
+	s.Require().NoError(err, "unexpected error creating vfs.File reader for non-existent file")
 	err = utils.TouchCopyBuffered(writer, noFile, 0)
-	s.Error(err, "expected error running TouchCopyBuffered() using non-existent reader")
+	s.Require().Error(err, "expected error running TouchCopyBuffered() using non-existent reader")
 }
 
 func (s *utilsSuite) TestTouchCopyBufferedNonDefaultBufferSize() {
 	// write out blank file
 	tmpfile, err := os.CreateTemp("", "utils_test")
-	s.NoError(err, "unexpected temp file setup error")
+	s.Require().NoError(err, "unexpected temp file setup error")
 	defer func() {
 		err := os.Remove(tmpfile.Name())
 		if err != nil {
@@ -821,69 +948,69 @@ func (s *utilsSuite) TestTouchCopyBufferedNonDefaultBufferSize() {
 	}()
 
 	_, err = tmpfile.Write([]byte{})
-	s.NoError(err, "unexpected temp file writing error")
+	s.Require().NoError(err, "unexpected temp file writing error")
 	err = tmpfile.Close()
-	s.NoError(err, "unexpected temp file close error")
+	s.Require().NoError(err, "unexpected temp file close error")
 
 	// setup reader vfs.File
 	osfs := _os.FileSystem{}
 	reader, err := osfs.NewFile("", tmpfile.Name())
-	s.NoError(err, "unexpected error creating vfs.File reader")
+	s.Require().NoError(err, "unexpected error creating vfs.File reader")
 
 	// setup writer vfs.File
 	writer, err := osfs.NewFile("", tmpfile.Name()+".new")
-	s.NoError(err, "unexpected error creating vfs.File writer")
+	s.Require().NoError(err, "unexpected error creating vfs.File writer")
 
 	buffer := make([]byte, utils.TouchCopyMinBufferSize)
 	byteCount, err := io.CopyBuffer(writer, reader, buffer)
-	s.NoError(err, "unexpected doing io.Copy")
+	s.Require().NoError(err, "unexpected doing io.Copy")
 	s.Zero(byteCount, "should be no content")
 
 	// writer file should not exist
-	_, err = os.Stat(writer.Path())
-	s.Error(err, "should have failed stat")
-	s.ErrorIs(err, os.ErrNotExist, "should be not exists")
+	_, err = os.Stat(nativeOSPath(writer.Path()))
+	s.Require().Error(err, "should have failed stat")
+	s.Require().ErrorIs(err, os.ErrNotExist, "should be not exists")
 
 	// now with TouchCopyBuffered
 	_, err = reader.Seek(0, 0) // reset reader
-	s.NoError(err, "unexpected error resetting vfs.File reader")
+	s.Require().NoError(err, "unexpected error resetting vfs.File reader")
 	err = utils.TouchCopyBuffered(writer, reader, utils.TouchCopyMinBufferSize*2)
-	s.NoError(err, "unexpected error running TouchCopyBuffered()")
+	s.Require().NoError(err, "unexpected error running TouchCopyBuffered()")
 	defer func() {
 		err := writer.Delete()
 		if err != nil {
 			panic(err)
 		}
 	}()
-	s.NoError(writer.Close())
+	s.Require().NoError(writer.Close())
 
 	// writer file should exist
-	fi, err := os.Stat(writer.Path())
-	s.NoError(err, "file should exist, so no error")
+	fi, err := os.Stat(nativeOSPath(writer.Path()))
+	s.Require().NoError(err, "file should exist, so no error")
 	if fi != nil {
 		s.Zero(fi.Size(), "file should be zero length")
 	}
 
 	// TouchCopyBuffered on file that actually has data
 	_, err = reader.Write([]byte("blah"))
-	s.NoError(err)
+	s.Require().NoError(err)
 	_ = reader.Close()
 	_, _ = reader.Seek(0, 0)
 
 	err = utils.TouchCopyBuffered(writer, reader, 1048576)
-	s.NoError(err, "unexpected error running TouchCopyBuffered()")
-	fi, err = os.Stat(writer.Path())
-	s.NoError(err, "file should exist, so no error")
+	s.Require().NoError(err, "unexpected error running TouchCopyBuffered()")
+	fi, err = os.Stat(nativeOSPath(writer.Path()))
+	s.Require().NoError(err, "file should exist, so no error")
 	s.NotZero(fi, "file should have a non-zero byte size")
 
-	s.NoError(reader.Close())
+	s.Require().NoError(reader.Close())
 
 	// TouchCopyBuffered should fail on a reader.Size() error
 	nonexistentFile := path.Join(writer.Path(), "nonexistent.file")
 	noFile, err := osfs.NewFile("", nonexistentFile)
-	s.NoError(err, "unexpected error creating vfs.File reader for non-existent file")
+	s.Require().NoError(err, "unexpected error creating vfs.File reader for non-existent file")
 	err = utils.TouchCopyBuffered(writer, noFile, 1048576)
-	s.Error(err, "expected error running TouchCopyBuffered() using non-existent reader")
+	s.Require().Error(err, "expected error running TouchCopyBuffered() using non-existent reader")
 }
 
 // TestSeekTo tests the seekTo function with various cases
@@ -924,10 +1051,10 @@ func (s *utilsSuite) TestSeekTo() {
 		result, err := utils.SeekTo(tc.length, tc.position, tc.offset, tc.whence)
 
 		if tc.expectError != nil {
-			s.Error(err, "error expected")
-			s.ErrorIs(err, tc.expectError)
+			s.Require().Error(err, "error expected")
+			s.Require().ErrorIs(err, tc.expectError)
 		} else {
-			s.NoError(err, "no error expected")
+			s.Require().NoError(err, "no error expected")
 			s.Equal(tc.expectedPosition, result)
 		}
 	}
@@ -935,4 +1062,15 @@ func (s *utilsSuite) TestSeekTo() {
 
 func TestUtils(t *testing.T) {
 	suite.Run(t, new(utilsSuite))
+}
+
+// nativeOSPath converts a VFS path (e.g. /C:/foo/bar) to a native OS path.
+func nativeOSPath(vfsPath string) string {
+	if vfsPath == "" {
+		return ""
+	}
+	if runtime.GOOS == "windows" && len(vfsPath) >= 3 && vfsPath[0] == '/' && vfsPath[2] == ':' {
+		vfsPath = vfsPath[1:]
+	}
+	return filepath.FromSlash(vfsPath)
 }

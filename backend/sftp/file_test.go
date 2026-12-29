@@ -30,7 +30,7 @@ type fileTestSuite struct {
 
 func (ts *fileTestSuite) SetupTest() {
 	var err error
-	ts.sftpMock = &mocks.Client{}
+	ts.sftpMock = mocks.NewClient(ts.T())
 	ts.fs = FileSystem{sftpclient: ts.sftpMock, options: Options{}}
 	ts.testFile, err = ts.fs.NewFile("user@host.com:22", "/some/path/to/file.txt")
 	ts.Require().NoError(err, "Shouldn't return error creating test sftp.File instance.")
@@ -47,11 +47,11 @@ func (nopWriteCloser) Write(_ []byte) (n int, err error) { return 0, nil }
 func (ts *fileTestSuite) TestRead() {
 	// set up sftpfile
 	filepath := "/some/path.txt"
-	client := &mocks.Client{}
+	client := mocks.NewClient(ts.T())
 
 	contents := "hello world!"
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 	sftpfile := &File{
 		location: &Location{
 			fileSystem: &FileSystem{
@@ -64,26 +64,24 @@ func (ts *fileTestSuite) TestRead() {
 		sftpfile: &nopWriteCloser{strings.NewReader(contents)},
 	}
 	// perform test
-	var localFile = bytes.NewBuffer([]byte{})
+	localFile := bytes.NewBuffer([]byte{})
 
 	buffer := make([]byte, utils.TouchCopyMinBufferSize)
 	b, copyErr := io.CopyBuffer(localFile, sftpfile, buffer)
-	ts.NoError(copyErr, "no error expected")
-	ts.Equal(b, int64(12), "byte count after copy")
-	ts.NoError(sftpfile.Close(), "no error expected")
+	ts.Require().NoError(copyErr, "no error expected")
+	ts.Equal(int64(12), b, "byte count after copy")
+	ts.Require().NoError(sftpfile.Close(), "no error expected")
 	ts.Equal(localFile.String(), contents, "Copying an sftp file to a buffer should fill buffer with localfile's contents")
-
-	client.AssertExpectations(ts.T())
 }
 
 func (ts *fileTestSuite) TestSeek() {
 	// set up sftpfile
 	filepath := "/some/path.txt"
-	client := &mocks.Client{}
+	client := mocks.NewClient(ts.T())
 
 	contents := "hello world!"
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sftpfile := &File{
 		location: &Location{
@@ -98,40 +96,37 @@ func (ts *fileTestSuite) TestSeek() {
 	}
 	// perform test
 	_, seekErr := sftpfile.Seek(6, 0)
-	ts.NoError(seekErr, "no error expected")
+	ts.Require().NoError(seekErr, "no error expected")
 
-	var localFile = bytes.NewBuffer([]byte{})
+	localFile := bytes.NewBuffer([]byte{})
 
 	buffer := make([]byte, utils.TouchCopyMinBufferSize)
 	_, copyErr := io.CopyBuffer(localFile, sftpfile, buffer)
-	ts.NoError(copyErr, "no error expected")
+	ts.Require().NoError(copyErr, "no error expected")
 
 	ts.Equal("world!", localFile.String(), "Seeking should move the sftp file cursor as expected")
 
 	localFile = bytes.NewBuffer([]byte{})
 	_, seekErr2 := sftpfile.Seek(0, 0)
-	ts.NoError(seekErr2, "no error expected")
+	ts.Require().NoError(seekErr2, "no error expected")
 
 	buffer = make([]byte, utils.TouchCopyMinBufferSize)
 	_, copyErr2 := io.CopyBuffer(localFile, sftpfile, buffer)
-	ts.NoError(copyErr2, "no error expected")
+	ts.Require().NoError(copyErr2, "no error expected")
 	ts.Equal(contents, localFile.String(), "Subsequent calls to seek work on temp sftp file as expected")
 
 	closeErr := sftpfile.Close()
-	ts.NoError(closeErr, "no error expected")
-	client.AssertExpectations(ts.T())
+	ts.Require().NoError(closeErr, "no error expected")
 }
 
-func (ts *fileTestSuite) Test_openFile() {
-	type testCase struct {
+func (ts *fileTestSuite) TestOpenFile() {
+	tests := []struct {
 		name           string
 		flags          int
 		setupMocks     func(client *mocks.Client)
 		expectedError  bool
 		expectedErrMsg string
-	}
-
-	tests := []testCase{
+	}{
 		{
 			name:  "Open file for read",
 			flags: os.O_RDONLY,
@@ -195,24 +190,24 @@ func (ts *fileTestSuite) Test_openFile() {
 			tt.setupMocks(client)
 
 			auth, err := authority.NewAuthority("sftp://user@host:22")
-			ts.NoError(err)
+			ts.Require().NoError(err)
 			file := &File{
 				path: "/some/path.txt",
 				location: &Location{
 					authority: auth,
 					fileSystem: &FileSystem{
 						sftpclient: client,
-						options:    Options{FilePermissions: utils.Ptr("0644")},
+						options:    Options{FilePermissions: new("0644")},
 					},
 				},
 			}
 
 			_, err = file._open(tt.flags)
 			if tt.expectedError {
-				ts.Error(err)
-				ts.Contains(err.Error(), tt.expectedErrMsg)
+				ts.Require().Error(err)
+				ts.Require().ErrorContains(err, tt.expectedErrMsg)
 			} else {
-				ts.NoError(err)
+				ts.Require().NoError(err)
 			}
 		})
 	}
@@ -222,39 +217,37 @@ func (ts *fileTestSuite) TestExists() {
 	sftpfile, err := ts.fs.NewFile("user@host.com", "/path/hello.txt")
 	ts.Require().NoError(err, "Shouldn't fail creating new file.")
 
-	ts.sftpMock.On("MkdirAll", sftpfile.Location().Path()).Return(nil).Once()
-	ts.sftpMock.On("Stat", sftpfile.Path()).Return(nil, nil).Once()
+	ts.sftpMock.EXPECT().Stat(sftpfile.Path()).Return(nil, nil).Once()
 
 	exists, err := sftpfile.Exists()
 	ts.True(exists, "Should return true for exists based on this setup")
-	ts.NoError(err, "Shouldn't return an error when exists is true")
+	ts.Require().NoError(err, "Shouldn't return an error when exists is true")
 }
 
 func (ts *fileTestSuite) TestNotExists() {
 	sftpfile, err := ts.fs.NewFile("user@host.com", "/path/hello.txt")
 	ts.Require().NoError(err, "Shouldn't fail creating new file.")
 
-	ts.sftpMock.On("MkdirAll", sftpfile.Location().Path()).Return(nil).Once()
-	ts.sftpMock.On("Stat", sftpfile.Path()).Return(nil, os.ErrNotExist).Once()
+	ts.sftpMock.EXPECT().Stat(sftpfile.Path()).Return(nil, os.ErrNotExist).Once()
 	exists, err := sftpfile.Exists()
 	ts.False(exists, "Should return false for exists based on setup")
-	ts.NoError(err, "Error from key not existing should be hidden since it just confirms it doesn't")
+	ts.Require().NoError(err, "Error from key not existing should be hidden since it just confirms it doesn't")
 }
 
 func (ts *fileTestSuite) TestCopyToFile() {
 	content := "this is a test"
 
 	// set up source
-	sourceClient := &mocks.Client{}
+	sourceClient := mocks.NewClient(ts.T())
 
 	sourceSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
 
-	sourceSftpFile.On("Read", mock.Anything).Return(len(content), nil).Once()
-	sourceSftpFile.On("Read", mock.Anything).Return(0, io.EOF).Once()
-	sourceSftpFile.On("Close").Return(nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(len(content), nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(0, io.EOF).Once()
+	sourceSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -269,14 +262,14 @@ func (ts *fileTestSuite) TestCopyToFile() {
 	}
 
 	// set up target
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	targetSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	targetSftpFile.On("Write", mock.Anything).Return(len(content), nil).Once()
-	targetSftpFile.On("Close").Return(nil).Once()
+	targetSftpFile.EXPECT().Write(mock.Anything).Return(len(content), nil).Once()
+	targetSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth2, err := authority.NewAuthority("user@host2.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -293,28 +286,23 @@ func (ts *fileTestSuite) TestCopyToFile() {
 
 	// run tests
 	err = sourceFile.CopyToFile(targetFile)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
-
-	sourceClient.AssertExpectations(ts.T())
-	sourceSftpFile.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
-	targetSftpFile.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 }
 
 func (ts *fileTestSuite) TestCopyToFileBuffered() {
 	content := "this is a test"
 
 	// set up source
-	sourceClient := &mocks.Client{}
+	sourceClient := mocks.NewClient(ts.T())
 
 	sourceSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
 
-	sourceSftpFile.On("Read", mock.Anything).Return(len(content), nil).Once()
-	sourceSftpFile.On("Read", mock.Anything).Return(0, io.EOF).Once()
-	sourceSftpFile.On("Close").Return(nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(len(content), nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(0, io.EOF).Once()
+	sourceSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -329,14 +317,14 @@ func (ts *fileTestSuite) TestCopyToFileBuffered() {
 	}
 
 	// set up target
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	targetSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	targetSftpFile.On("Write", mock.Anything).Return(len(content), nil).Once()
-	targetSftpFile.On("Close").Return(nil).Once()
+	targetSftpFile.EXPECT().Write(mock.Anything).Return(len(content), nil).Once()
+	targetSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth2, err := authority.NewAuthority("user@host2.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -352,30 +340,25 @@ func (ts *fileTestSuite) TestCopyToFileBuffered() {
 	}
 
 	targetMockLocation := &_mocks.Location{}
-	targetMockLocation.On("NewFile", mock.Anything).Return(targetFile, nil)
+	targetMockLocation.EXPECT().NewFile(mock.Anything).Return(targetFile, nil)
 
 	// run tests
 	err = sourceFile.CopyToFile(targetFile)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
-
-	sourceClient.AssertExpectations(ts.T())
-	sourceSftpFile.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
-	targetSftpFile.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 }
 
 func (ts *fileTestSuite) TestCopyToFileEmpty() {
 	content := ""
 
 	// set up source
-	sourceClient := &mocks.Client{}
+	sourceClient := mocks.NewClient(ts.T())
 
 	sourceSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	sourceSftpFile.On("Read", mock.Anything).Return(0, io.EOF).Once()
-	sourceSftpFile.On("Close").Return(nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(0, io.EOF).Once()
+	sourceSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -390,14 +373,14 @@ func (ts *fileTestSuite) TestCopyToFileEmpty() {
 	}
 
 	// set up target
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	targetSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	targetSftpFile.On("Write", mock.Anything).Return(len(content), nil).Once()
-	targetSftpFile.On("Close").Return(nil).Once()
+	targetSftpFile.EXPECT().Write(mock.Anything).Return(len(content), nil).Once()
+	targetSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth2, err := authority.NewAuthority("user@host2.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -413,30 +396,25 @@ func (ts *fileTestSuite) TestCopyToFileEmpty() {
 	}
 
 	targetMockLocation := &_mocks.Location{}
-	targetMockLocation.On("NewFile", mock.Anything).Return(targetFile, nil)
+	targetMockLocation.EXPECT().NewFile(mock.Anything).Return(targetFile, nil)
 
 	// run tests
 	err = sourceFile.CopyToFile(targetFile)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
-
-	sourceClient.AssertExpectations(ts.T())
-	sourceSftpFile.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
-	targetSftpFile.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 }
 
 func (ts *fileTestSuite) TestCopyToFileEmptyBuffered() {
 	content := ""
 
 	// set up source
-	sourceClient := &mocks.Client{}
+	sourceClient := mocks.NewClient(ts.T())
 
 	sourceSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	sourceSftpFile.On("Read", mock.Anything).Return(0, io.EOF).Once()
-	sourceSftpFile.On("Close").Return(nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(0, io.EOF).Once()
+	sourceSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -451,14 +429,14 @@ func (ts *fileTestSuite) TestCopyToFileEmptyBuffered() {
 	}
 
 	// set up target
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	targetSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	targetSftpFile.On("Write", mock.Anything).Return(len(content), nil).Once()
-	targetSftpFile.On("Close").Return(nil).Once()
+	targetSftpFile.EXPECT().Write(mock.Anything).Return(len(content), nil).Once()
+	targetSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth2, err := authority.NewAuthority("user@host2.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -474,31 +452,26 @@ func (ts *fileTestSuite) TestCopyToFileEmptyBuffered() {
 	}
 
 	targetMockLocation := &_mocks.Location{}
-	targetMockLocation.On("NewFile", mock.Anything).Return(targetFile, nil)
+	targetMockLocation.EXPECT().NewFile(mock.Anything).Return(targetFile, nil)
 
 	// run tests
 	err = sourceFile.CopyToFile(targetFile)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
-
-	sourceClient.AssertExpectations(ts.T())
-	sourceSftpFile.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
-	targetSftpFile.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 }
 
 func (ts *fileTestSuite) TestCopyToLocation() {
 	content := "this is a location test"
 
 	// set up source
-	sourceClient := &mocks.Client{}
+	sourceClient := mocks.NewClient(ts.T())
 
 	sourceSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	sourceSftpFile.On("Read", mock.Anything).Return(len(content), nil).Once()
-	sourceSftpFile.On("Read", mock.Anything).Return(0, io.EOF).Once()
-	sourceSftpFile.On("Close").Return(nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(len(content), nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(0, io.EOF).Once()
+	sourceSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -513,14 +486,14 @@ func (ts *fileTestSuite) TestCopyToLocation() {
 	}
 
 	// set up target
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	targetSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	targetSftpFile.On("Write", mock.Anything).Return(len(content), nil).Once()
-	targetSftpFile.On("Close").Return(nil).Once()
+	targetSftpFile.EXPECT().Write(mock.Anything).Return(len(content), nil).Once()
+	targetSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth2, err := authority.NewAuthority("user@host2.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -536,34 +509,29 @@ func (ts *fileTestSuite) TestCopyToLocation() {
 	}
 
 	targetMockLocation := &_mocks.Location{}
-	targetMockLocation.On("NewFile", mock.Anything).Return(targetFile, nil)
+	targetMockLocation.EXPECT().NewFile(mock.Anything).Return(targetFile, nil)
 
 	// run tests
 	newFile, err := sourceFile.CopyToLocation(targetMockLocation)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 
-	ts.Equal(newFile.URI(), "sftp://user@host2.com:22/some/path.txt", "new file uri check")
-
-	sourceClient.AssertExpectations(ts.T())
-	sourceSftpFile.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
-	targetSftpFile.AssertExpectations(ts.T())
+	ts.Equal("sftp://user@host2.com:22/some/path.txt", newFile.URI(), "new file uri check")
 }
 
 func (ts *fileTestSuite) TestMoveToFile_differentAuthority() {
 	content := "blah"
 
 	// set up source
-	sourceClient := &mocks.Client{}
-	sourceClient.On("Remove", mock.Anything).Return(nil).Once()
+	sourceClient := mocks.NewClient(ts.T())
+	sourceClient.EXPECT().Remove(mock.Anything).Return(nil).Once()
 
 	sourceSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	sourceSftpFile.On("Read", mock.Anything).Return(len(content), nil).Once()
-	sourceSftpFile.On("Read", mock.Anything).Return(0, io.EOF).Once()
-	sourceSftpFile.On("Close").Return(nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(len(content), nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(0, io.EOF).Once()
+	sourceSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -578,14 +546,14 @@ func (ts *fileTestSuite) TestMoveToFile_differentAuthority() {
 	}
 
 	// set up target
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	targetSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	targetSftpFile.On("Write", mock.Anything).Return(len(content), nil).Once()
-	targetSftpFile.On("Close").Return(nil).Once()
+	targetSftpFile.EXPECT().Write(mock.Anything).Return(len(content), nil).Once()
+	targetSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth2, err := authority.NewAuthority("user@host2.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -602,22 +570,17 @@ func (ts *fileTestSuite) TestMoveToFile_differentAuthority() {
 
 	// run tests
 	err = sourceFile.MoveToFile(targetFile)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
-
-	sourceClient.AssertExpectations(ts.T())
-	sourceSftpFile.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
-	targetSftpFile.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 }
 
 func (ts *fileTestSuite) TestMoveToFile_sameAuthority() {
 	// set up source
-	sourceClient := &mocks.Client{}
-	sourceClient.On("Rename", mock.Anything, mock.Anything).Return(nil).Once()
-	sourceClient.On("MkdirAll", mock.Anything).Return(nil).Once()
+	sourceClient := mocks.NewClient(ts.T())
+	sourceClient.EXPECT().Rename(mock.Anything, mock.Anything).Return(nil).Once()
+	sourceClient.EXPECT().MkdirAll(mock.Anything).Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -633,15 +596,11 @@ func (ts *fileTestSuite) TestMoveToFile_sameAuthority() {
 	rws := mocks.NewReadWriteSeekCloser(ts.T())
 	sourceFile.opener = func(c Client, p string, f int) (ReadWriteSeekCloser, error) { return rws, nil }
 
-	// set up target
-	targetFileInfo := &mocks.FileInfo{}
-	targetFileInfo.On("IsDir").Return(true).Once()
-
-	targetClient := &mocks.Client{}
-	targetClient.On("Stat", mock.Anything).Return(nil, os.ErrNotExist).Twice()
+	targetClient := mocks.NewClient(ts.T())
+	targetClient.EXPECT().Stat(mock.Anything).Return(nil, os.ErrNotExist).Twice()
 
 	auth2, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -656,21 +615,18 @@ func (ts *fileTestSuite) TestMoveToFile_sameAuthority() {
 
 	// run tests
 	err = sourceFile.MoveToFile(targetFile)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
-
-	sourceClient.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 }
 
 func (ts *fileTestSuite) TestMoveToFile_fileExists() {
 	// set up source
-	sourceClient := &mocks.Client{}
+	sourceClient := mocks.NewClient(ts.T())
 
-	sourceClient.On("Rename", mock.Anything, mock.Anything).Return(nil).Once()
-	sourceClient.On("MkdirAll", mock.Anything).Return(nil).Once()
+	sourceClient.EXPECT().Rename(mock.Anything, mock.Anything).Return(nil).Once()
+	sourceClient.EXPECT().MkdirAll(mock.Anything).Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -687,13 +643,12 @@ func (ts *fileTestSuite) TestMoveToFile_fileExists() {
 	sourceFile.opener = func(c Client, p string, f int) (ReadWriteSeekCloser, error) { return rws, nil }
 
 	// set up target
-	targetFileInfo := &mocks.FileInfo{}
-	targetFileInfo.On("IsDir").Return(true).Once()
+	targetFileInfo := mocks.NewFileInfo(ts.T())
 
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	auth2, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -705,32 +660,29 @@ func (ts *fileTestSuite) TestMoveToFile_fileExists() {
 		},
 		path: "/some/other/path.txt",
 	}
-	targetClient.On("Stat", targetFile.Location().Path()).Return(nil, os.ErrNotExist).Once()
-	targetClient.On("Stat", targetFile.path).Return(targetFileInfo, nil).Once()
-	targetClient.On("Remove", targetFile.path).Return(nil).Once()
+	targetClient.EXPECT().Stat(targetFile.Location().Path()).Return(nil, os.ErrNotExist).Once()
+	targetClient.EXPECT().Stat(targetFile.path).Return(targetFileInfo, nil).Once()
+	targetClient.EXPECT().Remove(targetFile.path).Return(nil).Once()
 
 	// run tests
 	err = sourceFile.MoveToFile(targetFile)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
-
-	sourceClient.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 }
 
 func (ts *fileTestSuite) TestMoveToLocation() {
 	content := "loc test"
 
 	// set up source
-	sourceClient := &mocks.Client{}
-	sourceClient.On("Remove", mock.Anything).Return(nil).Once()
+	sourceClient := mocks.NewClient(ts.T())
+	sourceClient.EXPECT().Remove(mock.Anything).Return(nil).Once()
 
 	sourceSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	sourceSftpFile.On("Read", mock.Anything).Return(len(content), nil).Once()
-	sourceSftpFile.On("Read", mock.Anything).Return(0, io.EOF).Once()
-	sourceSftpFile.On("Close").Return(nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(len(content), nil).Once()
+	sourceSftpFile.EXPECT().Read(mock.Anything).Return(0, io.EOF).Once()
+	sourceSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth, err := authority.NewAuthority("user@host1.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	sourceFile := &File{
 		location: &Location{
@@ -745,14 +697,14 @@ func (ts *fileTestSuite) TestMoveToLocation() {
 	}
 
 	// set up target
-	targetClient := &mocks.Client{}
+	targetClient := mocks.NewClient(ts.T())
 
 	targetSftpFile := mocks.NewReadWriteSeekCloser(ts.T())
-	targetSftpFile.On("Write", mock.Anything).Return(len(content), nil).Once()
-	targetSftpFile.On("Close").Return(nil).Once()
+	targetSftpFile.EXPECT().Write(mock.Anything).Return(len(content), nil).Once()
+	targetSftpFile.EXPECT().Close().Return(nil).Once()
 
 	auth2, err := authority.NewAuthority("user@host2.com:22")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 
 	targetFile := &File{
 		location: &Location{
@@ -768,32 +720,25 @@ func (ts *fileTestSuite) TestMoveToLocation() {
 	}
 
 	targetMockLocation := &_mocks.Location{}
-	targetMockLocation.On("NewFile", mock.Anything).Return(targetFile, nil)
+	targetMockLocation.EXPECT().NewFile(mock.Anything).Return(targetFile, nil)
 
 	// run tests
 	newFile, err := sourceFile.MoveToLocation(targetMockLocation)
-	ts.NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
+	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
 
-	ts.Equal(newFile.URI(), "sftp://user@host2.com:22/some/other/path.txt", "new file uri check")
-
-	sourceClient.AssertExpectations(ts.T())
-	sourceSftpFile.AssertExpectations(ts.T())
-	targetClient.AssertExpectations(ts.T())
-	targetSftpFile.AssertExpectations(ts.T())
-	targetMockLocation.AssertExpectations(ts.T())
+	ts.Equal("sftp://user@host2.com:22/some/other/path.txt", newFile.URI(), "new file uri check")
 }
 
 func (ts *fileTestSuite) TestTouch() {
-	type testCase struct {
+	err := errors.New("some error")
+	testCases := []struct {
 		name           string
 		filePath       string
 		fileExists     bool
 		setPermissions bool
 		expectedError  error
 		setupMocks     func(client *mocks.Client, sftpFile *mocks.ReadWriteSeekCloser, fileInfo *mocks.FileInfo)
-	}
-	err := errors.New("some error")
-	testCases := []testCase{
+	}{
 		{
 			name:       "file exists",
 			filePath:   "/some/path.txt",
@@ -860,7 +805,7 @@ func (ts *fileTestSuite) TestTouch() {
 			fileInfo := mocks.NewFileInfo(ts.T())
 
 			auth, err := authority.NewAuthority("user@host1.com:22")
-			ts.NoError(err)
+			ts.Require().NoError(err)
 
 			file := &File{
 				location: &Location{
@@ -869,7 +814,7 @@ func (ts *fileTestSuite) TestTouch() {
 						options: Options{
 							FilePermissions: func() *string {
 								if tc.setPermissions {
-									return utils.Ptr("0666")
+									return new("0666")
 								}
 								return nil
 							}(),
@@ -885,38 +830,35 @@ func (ts *fileTestSuite) TestTouch() {
 
 			err = file.Touch()
 			if tc.expectedError != nil {
-				ts.ErrorIs(err, tc.expectedError)
+				ts.Require().ErrorIs(err, tc.expectedError)
 			} else {
-				ts.NoError(err)
+				ts.Require().NoError(err)
 			}
 		})
 	}
 }
 
 func (ts *fileTestSuite) TestDelete() {
-	ts.sftpMock.On("Remove", ts.testFile.Path()).Return(nil).Once()
+	ts.sftpMock.EXPECT().Remove(ts.testFile.Path()).Return(nil).Once()
 	err := ts.testFile.Delete()
-	ts.NoError(err, "Successful delete should not return an error.")
-	ts.sftpMock.AssertExpectations(ts.T())
+	ts.Require().NoError(err, "Successful delete should not return an error.")
 }
 
 func (ts *fileTestSuite) TestLastModified() {
 	now := time.Now()
-	file1 := &mocks.FileInfo{}
-	file1.On("ModTime").Return(now, nil)
-	ts.sftpMock.On("Stat", ts.testFile.Path()).Return(file1, nil)
+	file1 := mocks.NewFileInfo(ts.T())
+	file1.EXPECT().ModTime().Return(now)
+	ts.sftpMock.EXPECT().Stat(ts.testFile.Path()).Return(file1, nil)
 	modTime, err := ts.testFile.LastModified()
-	ts.NoError(err, "Error should be nil when correctly returning time of object.")
+	ts.Require().NoError(err, "Error should be nil when correctly returning time of object.")
 	ts.Equal(&now, modTime, "Returned time matches expected LastModified time.")
 }
 
 func (ts *fileTestSuite) TestLastModifiedFail() {
-	file1 := &mocks.FileInfo{}
 	myErr := errors.New("some error")
-	file1.On("ModTime").Return(time.Time{}, myErr)
-	ts.sftpMock.On("Stat", ts.testFile.Path()).Return(nil, myErr)
+	ts.sftpMock.EXPECT().Stat(ts.testFile.Path()).Return(nil, myErr)
 	m, e := ts.testFile.LastModified()
-	ts.Error(e, "got error as expected")
+	ts.Require().Error(e, "got error as expected")
 	ts.Nil(m, "nil ModTime returned")
 }
 
@@ -926,19 +868,17 @@ func (ts *fileTestSuite) TestName() {
 
 func (ts *fileTestSuite) TestSize() {
 	contentLength := int64(100)
-	file1 := &mocks.FileInfo{}
-	file1.On("Size").Return(contentLength)
-	ts.sftpMock.On("Stat", ts.testFile.Path()).Return(file1, nil).Once()
+	file1 := mocks.NewFileInfo(ts.T())
+	file1.EXPECT().Size().Return(contentLength)
+	ts.sftpMock.EXPECT().Stat(ts.testFile.Path()).Return(file1, nil).Once()
 	size, err := ts.testFile.Size()
-	ts.NoError(err, "Error should be nil when requesting size for file that exists.")
+	ts.Require().NoError(err, "Error should be nil when requesting size for file that exists.")
 	ts.Equal(uint64(contentLength), size, "Size should return the ContentLength value from s3 HEAD request.")
 
-	ts.sftpMock.On("Stat", ts.testFile.Path()).Return(&mocks.FileInfo{}, errors.New("some error")).Once()
+	ts.sftpMock.EXPECT().Stat(ts.testFile.Path()).Return(mocks.NewFileInfo(ts.T()), errors.New("some error")).Once()
 	size, err = ts.testFile.Size()
-	ts.Error(err, "expect error")
+	ts.Require().Error(err, "expect error")
 	ts.Zero(size, "Size should be 0 on error")
-
-	ts.sftpMock.AssertExpectations(ts.T())
 }
 
 func (ts *fileTestSuite) TestPath() {
@@ -952,7 +892,7 @@ func (ts *fileTestSuite) TestURI() {
 	expected = "sftp://domain.com%5Cuser@host.com:22/some/path/to/file.txt"
 	fs := NewFileSystem()
 	f, err := fs.NewFile("domain.com%5Cuser@host.com:22", "/some/path/to/file.txt")
-	ts.NoError(err)
+	ts.Require().NoError(err)
 	ts.Equal(expected, f.URI(), "URI test")
 }
 
@@ -962,37 +902,36 @@ func (ts *fileTestSuite) TestStringer() {
 }
 
 func (ts *fileTestSuite) TestNewFile() {
-	fs := &FileSystem{}
+	var fs *FileSystem
 	// fs is nil
 	_, err := fs.NewFile("user@host.com", "")
-	ts.Errorf(err, "non-nil sftp.FileSystem pointer is required")
+	ts.Require().ErrorIs(err, errFileSystemRequired)
 
+	fs = &FileSystem{}
 	// authority is ""
 	_, err = fs.NewFile("", "asdf")
-	ts.Errorf(err, "non-empty strings for bucket and key are required")
+	ts.Require().Error(err)
 	// path is ""
 	_, err = fs.NewFile("user@host.com", "")
-	ts.Errorf(err, "non-empty strings for bucket and key are required")
+	ts.Require().Error(err)
 
 	authorityStr := "user@host.com"
 	key := "/path/to/file"
 	sftpFile, err := fs.NewFile(authorityStr, key)
-	ts.NoError(err, "newFile should succeed")
-	ts.IsType(&File{}, sftpFile, "newFile returned a File struct")
+	ts.Require().NoError(err, "newFile should succeed")
+	ts.IsType((*File)(nil), sftpFile, "newFile returned a File struct")
 	ts.Equal(authorityStr, sftpFile.Location().Authority().String())
 	ts.Equal(key, sftpFile.Path())
 }
 
 func (ts *fileTestSuite) TestSetDefaultPermissions() {
-	type testCase struct {
+	tests := []struct {
 		name           string
 		client         *mocks.Client
 		options        Options
 		expectedError  bool
 		expectedErrMsg string
-	}
-
-	tests := []testCase{
+	}{
 		{
 			name: "No options provided",
 			client: func() *mocks.Client {
@@ -1010,7 +949,7 @@ func (ts *fileTestSuite) TestSetDefaultPermissions() {
 				return client
 			}(),
 			options: func() Options {
-				opts := Options{FilePermissions: utils.Ptr("0644")}
+				opts := Options{FilePermissions: new("0644")}
 				return opts
 			}(),
 			expectedError: false,
@@ -1023,7 +962,7 @@ func (ts *fileTestSuite) TestSetDefaultPermissions() {
 				return client
 			}(),
 			options: func() Options {
-				opts := Options{FilePermissions: utils.Ptr("0644")}
+				opts := Options{FilePermissions: new("0644")}
 				return opts
 			}(),
 			expectedError:  true,
@@ -1042,10 +981,10 @@ func (ts *fileTestSuite) TestSetDefaultPermissions() {
 
 			err := file.setPermissions(tests[i].client, tests[i].options)
 			if tests[i].expectedError {
-				ts.Error(err)
-				ts.Contains(err.Error(), tests[i].expectedErrMsg)
+				ts.Require().Error(err)
+				ts.Require().ErrorContains(err, tests[i].expectedErrMsg)
 			} else {
-				ts.NoError(err)
+				ts.Require().NoError(err)
 			}
 		})
 	}

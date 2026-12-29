@@ -57,6 +57,10 @@ type Location interface {
 	//   * All implementations are expected to return ([]string{}, nil) in the case of a non-existent directory/prefix/location.
 	//   * If the user cares about the distinction between an empty location and a non-existent one, Location.Exists() should
 	//     be checked first.
+	//
+	// Deprecated: Use list.Entries, which streams entries lazily in a defined order, with sizes and modification times,
+	// directories, and options such as list.Prefix, list.Glob and list.Recursive. For example,
+	// list.Entries(ctx, loc, list.FilesOnly()) replaces List.
 	List() ([]string, error)
 
 	// ListByPrefix returns a slice of strings representing the base names of the files found in Location whose filenames
@@ -67,6 +71,8 @@ type Location interface {
 	//     location "/some/path/to/" with prefix of "somepattern"
 	//   * If the user cares about the distinction between an empty location and a non-existent one, Location.Exists() should
 	//     be checked first.
+	//
+	// Deprecated: Use list.Entries with list.Prefix and list.FilesOnly.
 	ListByPrefix(prefix string) ([]string, error)
 
 	// ListByRegex returns a slice of strings representing the base names of the files found in Location that matched the
@@ -75,6 +81,8 @@ type Location interface {
 	//   * All implementations are expected to return ([]string{}, nil) in the case of a non-existent directory/prefix/location.
 	//   * If the user cares about the distinction between an empty location and a non-existent one, Location.Exists() should
 	//     be checked first.
+	//
+	// Deprecated: Use list.Entries with list.Match (or list.Glob) and list.FilesOnly.
 	ListByRegex(regex *regexp.Regexp) ([]string, error)
 
 	// Authority returns the Authority for the Location.
@@ -153,7 +161,7 @@ type File interface {
 	//   * In the case of an error, nil is returned for the file.
 	//   * CopyToLocation should use native functions when possible within the same scheme.
 	//   * If the file already exists at the location, the contents will be overwritten with the current file's contents.
-	//   * Unless Seek position is at 0,0 a vfs.CopyToNotPossible will be returned
+	//   * Unless Seek position is at 0,0 a vfs.ErrCopyToNotPossible will be returned
 	//   * CopyToLocation will Close both the source and target Files which therefore can't be appended to without first
 	//     calling Seek() to move the cursor to the end of the file.
 	CopyToLocation(location Location) (File, error)
@@ -163,7 +171,7 @@ type File interface {
 	//   * In the case of an error, nil is returned for the file.
 	//   * CopyToLocation should use native functions when possible within the same scheme.
 	//   * If the file already exists, the contents will be overwritten with the current file's contents.
-	//   * Unless Seek position is at 0,0 a vfs.CopyToNotPossible will be returned
+	//   * Unless Seek position is at 0,0 a vfs.ErrCopyToNotPossible will be returned
 	//   * CopyToFile will Close both the source and target Files which therefore can't be appended to without first
 	//     calling Seek() to move the cursor to the end of the file.
 	CopyToFile(file File) error
@@ -176,7 +184,7 @@ type File interface {
 	//   * In the case of an error, nil is returned for the file.
 	//   * When moving within the same Scheme, native move/rename should be used where possible.
 	//   * If the file already exists, the contents will be overwritten with the current file's contents.
-	//   * Unless Seek position is at 0,0 a vfs.CopyToNotPossible will be returned
+	//   * Unless Seek position is at 0,0 a vfs.ErrCopyToNotPossible will be returned
 	//   * MoveToLocation will Close both the source and target Files which therefore can't be appended to without first
 	//     calling Seek() to move the cursor to the end of the file.
 	MoveToLocation(location Location) (File, error)
@@ -184,7 +192,7 @@ type File interface {
 	// MoveToFile will move the current file to the provided file instance.
 	//
 	//   * If the file already exists, the contents will be overwritten with the current file's contents.
-	//   * Unless Seek position is at 0,0 a vfs.CopyToNotPossible will be returned
+	//   * Unless Seek position is at 0,0 a vfs.ErrCopyToNotPossible will be returned
 	//   * The current instance of the file will be removed.
 	//   * MoveToFile will Close both the source and target Files which therefore can't be appended to without first
 	//     calling Seek() to move the cursor to the end of the file.
@@ -224,16 +232,16 @@ type File interface {
 // Use the specific options struct for the file system with the NewFileSystem function:
 //
 //	fs := s3.NewFileSystem(s3.WithOptions(s3Opts))
-type Options interface{}
+type Options any
 
 // Retry is a function that can be used to wrap any operation into a definable retry operation. The wrapped argument
 // is called by the underlying VFS implementation.
 //
 // Ex:
 //
-//	var retrier Retry = func(wrapped func() error) error {
+//	retrier := func(wrapped func() error) error {
 //	  var ret error
-//	  for i := 0; i < 5; i++ {
+//	  for range 5 {
 //	     if err := wrapped(); err != nil { ret = err; continue }
 //	  }
 //	  return ret

@@ -4,7 +4,9 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"path"
+	"slices"
 	"sync"
 	"time"
 
@@ -48,13 +50,12 @@ type File struct {
 	seekCalled      bool
 }
 
-func nilReference() error {
-	return errors.New("the target file passed in was nil")
-}
+var errNilReference = errors.New("the target file passed in was nil")
 
 // Close imitates io.Closer by resetting the cursor and setting a boolean
 func (f *File) Close() error {
-	if f.isOpen {
+	// only a handle that was written to commits on Close; reading or seeking must not rewrite the file
+	if f.isOpen && f.writeMode != none {
 		// update the contents of the memFile
 		f.memFile.Lock()
 		defer f.memFile.Unlock()
@@ -64,9 +65,9 @@ func (f *File) Close() error {
 		f.memFile.location.exists = true
 
 		// update the fsMap
-		f.Location().FileSystem().(*FileSystem).mu.Lock()
-		defer f.Location().FileSystem().(*FileSystem).mu.Unlock()
-		mapRef := f.Location().FileSystem().(*FileSystem).fsMap
+		f.memFile.location.fileSystem.mu.Lock()
+		defer f.memFile.location.fileSystem.mu.Unlock()
+		mapRef := f.memFile.location.fileSystem.fsMap
 		if _, ok := mapRef[f.Location().Authority().String()]; ok {
 			if _, ok := mapRef[f.Location().Authority().String()][f.Path()]; ok {
 				// memfile exists, so we update it
@@ -105,7 +106,7 @@ func (f *File) Read(p []byte) (n int, err error) {
 	// in case the file contents have changed
 	if existsOnFS && f.writeMode == none {
 		// get the file's contents from fsMap
-		fsMap := f.Location().FileSystem().(*FileSystem).fsMap
+		fsMap := f.memFile.location.fileSystem.fsMap
 		if objMap, ok := fsMap[f.Location().Authority().String()]; ok {
 			if obj, ok := objMap[f.Path()]; ok {
 				if obj.isFile {
@@ -157,7 +158,7 @@ func (f *File) Seek(offset int64, whence int) (int64, error) {
 	// in case the file contents have changed
 	if existsOnFS && f.writeMode == none {
 		// update the file's memFile
-		fsMap := f.Location().FileSystem().(*FileSystem).fsMap
+		fsMap := f.memFile.location.fileSystem.fsMap
 		if objMap, ok := fsMap[f.Location().Authority().String()]; ok {
 			if obj, ok := objMap[f.Path()]; ok {
 				if obj.isFile {
@@ -179,6 +180,11 @@ func (f *File) Seek(offset int64, whence int) (int64, error) {
 	pos, err := f.readWriteSeeker.Seek(offset, whence)
 	if err != nil {
 		return 0, utils.WrapSeekError(err)
+	}
+
+	// validate position fits in int
+	if pos > math.MaxInt {
+		return 0, utils.WrapSeekError(vfs.ErrSeekInvalidOffset)
 	}
 
 	// update open file's state
@@ -234,8 +240,7 @@ func (f *File) Exists() (bool, error) {
 	// does it exist on the map?
 	vol := f.Location().Authority().String()
 	fullPath := f.Path()
-	loc := f.Location().(*Location)
-	mapRef := loc.fileSystem.fsMap
+	mapRef := f.memFile.location.fileSystem.fsMap
 	if _, ok := mapRef[vol]; ok {
 		if object, ok2 := mapRef[vol][fullPath]; ok2 {
 			if object != nil && object.i.(*memFile).exists {
@@ -249,41 +254,22 @@ func (f *File) Exists() (bool, error) {
 // Location simply returns the file's underlying location struct pointer
 func (f *File) Location() vfs.Location {
 	// copy the location
-	location := *f.memFile.location
-	return &location
+	return new(*f.memFile.location)
 }
 
-// CopyToLocation copies the current file to the given location.  If file exists
-// at given location contents are simply overwritten using "CopyToFile", otherwise
-// a newFile is made, takes the contents of the current file, and ends up at
-// the given location
+// CopyToLocation copies the current file to the given location. If a file exists
+// at the given location, its contents are overwritten using CopyToFile; otherwise
+// a new file is created at the given location with the receiver's contents.
 func (f *File) CopyToLocation(location vfs.Location) (vfs.File, error) {
+	if f == nil || location == nil {
+		return nil, errNilReference
+	}
 	if ok, err := f.Exists(); !ok {
 		if err != nil {
 			return nil, utils.WrapCopyToLocationError(err)
 		}
 		return nil, fs.ErrNotExist
 	}
-	testPath := path.Join(path.Clean(location.Path()), f.Name())
-	thisLoc := f.Location().(*Location)
-	mapRef := thisLoc.fileSystem.fsMap
-	vol := thisLoc.Authority().String()
-	// making sure that this authority has keys at all
-	if _, ok := mapRef[vol]; ok {
-		// if file w/name exists @ loc, simply copy contents over
-		if _, ok2 := mapRef[vol][testPath]; ok2 {
-			// casting fsObject to a file
-			memFile := mapRef[vol][testPath].i.(*memFile)
-			file := deepCopy(memFile)
-
-			cerr := f.CopyToFile(file)
-
-			if cerr != nil {
-				return nil, utils.WrapCopyToLocationError(cerr)
-			}
-			return file, nil
-		}
-	} // end outer-if
 
 	newFile, err := location.NewFile(f.Name())
 	if err != nil {
@@ -297,11 +283,20 @@ func (f *File) CopyToLocation(location vfs.Location) (vfs.File, error) {
 	return newFile, nil
 }
 
+// writeContents writes contents to target as one sequential write, letting backends that stage writes locally skip
+// their temporary buffer.
+func writeContents(target vfs.File, contents []byte) (err error) {
+	defer utils.BeginSequentialWrite(target)()
+	defer func() { utils.AbortWrite(target, err) }()
+	_, err = target.Write(contents)
+	return err
+}
+
 // CopyToFile copies the receiver file into the target file. Additionally,
 // after this is called, f's cursor will reset as if it had been closed.
 func (f *File) CopyToFile(target vfs.File) (err error) {
 	if f == nil || target == nil {
-		return nilReference()
+		return errNilReference
 	}
 	// Close file (f) reader regardless of an error
 	defer func() {
@@ -331,11 +326,22 @@ func (f *File) CopyToFile(target vfs.File) (err error) {
 		return utils.WrapCopyToFileError(err)
 	}
 
-	if target.Location().FileSystem().Scheme() == "mem" {
-		target.(*File).memFile.contents = make([]byte, 0)
+	f.memFile.Lock()
+	contents := slices.Clone(f.memFile.contents)
+	f.memFile.Unlock()
+
+	if memTarget, ok := target.(*File); ok {
+		// Reset any open-handle cursor/mode state so Write enters truncate mode and Close
+		// replaces memFile.contents atomically without exposing an empty slice mid-copy.
+		memTarget.seekCalled = false
+		memTarget.readCalled = false
+		memTarget.readWriteSeeker = nil
+		memTarget.writeMode = none
+		memTarget.isOpen = false
+		memTarget.cursor = 0
 	}
 
-	if _, err := target.Write(f.memFile.contents); err != nil {
+	if err := writeContents(target, contents); err != nil {
 		return utils.WrapCopyToFileError(err)
 	}
 	cerr := target.Close()
@@ -349,7 +355,7 @@ func (f *File) CopyToFile(target vfs.File) (err error) {
 // creating a copy of 'f' in "location".  'f' is subsequently  deleted
 func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 	if f == nil || location == nil {
-		return nil, nilReference()
+		return nil, errNilReference
 	}
 
 	if exists, err := f.Exists(); !exists {
@@ -359,44 +365,10 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 		return nil, fs.ErrNotExist
 	}
 
-	// if the underling FileSystem is in-memory, then this is the native way of
-	// replacing a file with the same name as "f" at the location
-	if location.FileSystem().Scheme() == "mem" {
-		// this is a potential path to a file that can be fed into the objMap portion of fsMap
-		testPath := path.Join(location.Path(), f.Name())
-		loc := location.(*Location)
-		// mapRef just makes it easier to refer to "loc.fileSystem.fsMap"
-		mapRef := loc.fileSystem.fsMap
-		vol := loc.Authority().String()
-		f.memFile.location.FileSystem().(*FileSystem).mu.Lock()
-		// this checks if the specified authority has any keys
-		if _, ok := mapRef[vol]; ok {
-			// this block checks if the file already exists at location, if it does, deletes it and inserts the file we have
-			if _, ok2 := mapRef[vol][testPath]; ok2 {
-				memFile := mapRef[vol][testPath].i.(*memFile)
-				f.memFile.location.FileSystem().(*FileSystem).mu.Unlock()
-				file := deepCopy(memFile)
-				err := f.CopyToFile(file)
-				if err != nil {
-					return nil, utils.WrapMoveToLocationError(err)
-				}
-
-				err = f.Delete()
-				if err != nil {
-					return nil, utils.WrapMoveToLocationError(err)
-				}
-
-				return file, nil
-			}
-		}
-		f.memFile.location.FileSystem().(*FileSystem).mu.Unlock()
-	}
-	// if the file doesn't yet exist at the location, create it there
 	newFile, err := location.NewFile(f.Name())
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
 	}
-	// copying over the data
 	err = f.MoveToFile(newFile)
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
@@ -408,7 +380,7 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 // The receiver is always deleted (since it's being "moved")
 func (f *File) MoveToFile(file vfs.File) error {
 	if f == nil {
-		return nilReference()
+		return errNilReference
 	}
 
 	if exists, err := f.Exists(); !exists {
@@ -435,10 +407,10 @@ func (f *File) Delete(_ ...options.DeleteOption) error {
 	}
 	f.memFile.Lock()
 	defer f.memFile.Unlock()
-	loc := f.Location().(*Location)
+	loc := f.memFile.location
 	mapRef := loc.fileSystem.fsMap
-	f.memFile.location.FileSystem().(*FileSystem).mu.Lock()
-	defer f.memFile.location.FileSystem().(*FileSystem).mu.Unlock()
+	f.memFile.location.fileSystem.mu.Lock()
+	defer f.memFile.location.fileSystem.mu.Unlock()
 	// if there are keys at this authority
 	if _, ok := mapRef[loc.Authority().String()]; ok {
 		// checking for the object that should contain the file at this key
@@ -447,9 +419,7 @@ func (f *File) Delete(_ ...options.DeleteOption) error {
 			// casting a file to the object's "i" interface
 			file := thisObj.i.(*memFile)
 			file.exists = false
-			file = nil
 			thisObj.i = nil
-			thisObj = nil
 			// setting that key to nil so it truly no longer lives on this system
 			delete(mapRef[loc.Authority().String()], str)
 		}
@@ -515,10 +485,10 @@ func (f *File) Touch() error {
 		f.Location(),
 	}
 
-	f.memFile.location.FileSystem().(*FileSystem).mu.Lock()
-	defer f.memFile.location.FileSystem().(*FileSystem).mu.Unlock()
+	f.memFile.location.fileSystem.mu.Lock()
+	defer f.memFile.location.fileSystem.mu.Unlock()
 	// just a less clunky way of accessing the fsMap
-	mapRef := f.Location().FileSystem().(*FileSystem).fsMap
+	mapRef := f.memFile.location.fileSystem.fsMap
 	// if the objMap map does not exist for the authority yet, then we go ahead and create it.
 	if _, ok := mapRef[auth]; !ok {
 		mapRef[auth] = make(objMap)

@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/suite"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/c2fo/vfs/v7/utils"
 	"github.com/c2fo/vfs/v7/utils/authority"
 )
 
@@ -31,46 +30,36 @@ type optionsSuite struct {
 }
 
 func (o *optionsSuite) SetupSuite() {
-	dir, err := os.MkdirTemp("", "sftp_options_test")
-	o.NoError(err, "setting up sftp_options_test temp dir")
-	o.tmpdir = dir
+	o.tmpdir = o.T().TempDir()
 
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	o.NoError(err)
+	o.Require().NoError(err)
 	publicKey, err := ssh.NewPublicKey(&privateKey.PublicKey)
-	o.NoError(err)
+	o.Require().NoError(err)
 	o.publicKey = publicKey
 
 	keyFiles, err := setupKeyFiles(o.tmpdir)
-	if !o.NoError(err) {
-		panic("couldn't setup key files")
-	}
+	o.Require().NoError(err)
 	o.keyFiles = *keyFiles
-}
-
-func (o *optionsSuite) TearDownSuite() {
-	o.NoError(os.RemoveAll(o.tmpdir), "cleaning up after test")
-}
-
-type foundFileTest struct {
-	file       string
-	expected   bool
-	hasError   bool
-	errMessage string
-	message    string
 }
 
 func (o *optionsSuite) TestFoundFile() {
 	// test file
 	filename := filepath.Join(o.tmpdir, "some.key")
 	f, err := os.Create(filename) //nolint:gosec
-	o.NoError(err, "create file for foundfile test")
+	o.Require().NoError(err, "create file for foundfile test")
 	_, err = f.WriteString("blah")
-	o.NoError(err, "writing to file for foundfile test")
-	o.NoError(f.Close(), "closing file for foundfile test")
-	defer func() { o.NoError(os.Remove(filename), "clean up file for foundfile test") }()
+	o.Require().NoError(err, "writing to file for foundfile test")
+	o.Require().NoError(f.Close(), "closing file for foundfile test")
+	defer func() { o.Require().NoError(os.Remove(filename), "clean up file for foundfile test") }()
 
-	tests := []foundFileTest{
+	tests := []struct {
+		file       string
+		expected   bool
+		hasError   bool
+		errMessage string
+		message    string
+	}{
 		{
 			file:       filename,
 			expected:   true,
@@ -91,26 +80,24 @@ func (o *optionsSuite) TestFoundFile() {
 		o.Run(t.message, func() {
 			actual, err := foundFile(t.file)
 			if t.hasError {
-				o.EqualError(err, t.errMessage, t.message)
+				o.Require().EqualError(err, t.errMessage, t.message)
 			} else {
-				o.NoError(err, t.message)
+				o.Require().NoError(err, t.message)
 				o.Equal(t.expected, actual, t.message)
 			}
 		})
 	}
 }
 
-type getFileTest struct {
-	keyfile    string
-	passphrase string
-	hasError   bool
-	err        error
-	errMessage string
-	message    string
-}
-
 func (o *optionsSuite) TestGetKeyFile() {
-	tests := []getFileTest{
+	tests := []struct {
+		keyfile    string
+		passphrase string
+		hasError   bool
+		err        error
+		errMessage string
+		message    string
+	}{
 		{
 			keyfile:    o.keyFiles.SSHPrivateKey,
 			passphrase: o.keyFiles.passphrase,
@@ -156,35 +143,33 @@ func (o *optionsSuite) TestGetKeyFile() {
 			_, err := getKeyFile(t.keyfile, t.passphrase)
 			if t.hasError {
 				if t.err != nil {
-					o.ErrorIs(err, t.err, t.message)
+					o.Require().ErrorIs(err, t.err, t.message)
 				} else {
-					o.EqualError(err, t.errMessage, t.message)
+					o.Require().EqualError(err, t.errMessage, t.message)
 				}
 			} else {
-				o.NoError(err, t.message)
+				o.Require().NoError(err, t.message)
 			}
 		})
 	}
 }
 
-type hostkeyTest struct {
-	options    Options
-	envVars    map[string]string
-	hasError   bool
-	errMessage string
-	message    string
-}
-
 func (o *optionsSuite) TestGetHostKeyCallback() {
 	knownHosts := filepath.Join(o.tmpdir, "known_hosts")
 	f, err := os.Create(knownHosts) //nolint:gosec
-	o.NoError(err, "create file for getHostKeyCallback test")
+	o.Require().NoError(err, "create file for getHostKeyCallback test")
 	_, err = f.WriteString("127.0.0.1 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMkEmvHLSa43yoLA8QBqTfwgXgNCfd0DKs20NlBVbMoo21+Bs0fUpemyy6U0nnGHiOJVhiL7lNG/lB1fF1ymouM=") //nolint:lll // long line
-	o.NoError(err, "writing to file for getHostKeyCallback test")
-	o.NoError(f.Close(), "closing file for getHostKeyCallback test")
-	defer func() { o.NoError(os.Remove(knownHosts), "clean up file for getHostKeyCallback test") }()
+	o.Require().NoError(err, "writing to file for getHostKeyCallback test")
+	o.Require().NoError(f.Close(), "closing file for getHostKeyCallback test")
+	defer func() { o.Require().NoError(os.Remove(knownHosts), "clean up file for getHostKeyCallback test") }()
 
-	tests := []hostkeyTest{
+	tests := []struct {
+		options    Options
+		envVars    map[string]string
+		hasError   bool
+		errMessage string
+		message    string
+	}{
 		{
 			options: Options{
 				KnownHostsCallback: ssh.FixedHostKey(o.publicKey),
@@ -237,7 +222,7 @@ func (o *optionsSuite) TestGetHostKeyCallback() {
 			errMessage: "",
 			message:    "Env fallthrough KnownHostsFile",
 		},
-		{ // TODO:  this may be a bad test if a user/system-wide known_hosts file isn't found
+		{ // TODO: this may be a bad test if a user/system-wide known_hosts file isn't found
 			hasError:   false,
 			errMessage: "",
 			message:    "default fallthrough KnownHostsFile",
@@ -247,40 +232,31 @@ func (o *optionsSuite) TestGetHostKeyCallback() {
 	for _, t := range tests { //nolint:gocritic // rangeValCopy
 		o.Run(t.message, func() {
 			// setup env vars, if any
-			tmpMap := make(map[string]string)
 			for k, v := range t.envVars {
-				tmpMap[k] = os.Getenv(k)
-				o.NoError(os.Setenv(k, v))
+				o.T().Setenv(k, v)
 			}
 
 			// apply test
 			_, err := getHostKeyCallback(t.options)
 			if t.hasError {
-				o.EqualError(err, t.errMessage, t.message)
+				o.Require().EqualError(err, t.errMessage, t.message)
 			} else {
-				o.NoError(err, t.message)
-			}
-
-			// return env vars to original value
-			for k, v := range tmpMap {
-				o.NoError(os.Setenv(k, v))
+				o.Require().NoError(err, t.message)
 			}
 		})
 	}
 }
 
-type authTest struct {
-	options     Options
-	envVars     map[string]string
-	returnCount int
-	hasError    bool
-	errMessage  string
-	err         error
-	message     string
-}
-
 func (o *optionsSuite) TestGetAuthMethods() {
-	tests := []authTest{
+	tests := []struct {
+		options     Options
+		envVars     map[string]string
+		returnCount int
+		hasError    bool
+		errMessage  string
+		err         error
+		message     string
+	}{
 		{
 			options: Options{
 				Password: "somepassword",
@@ -389,65 +365,44 @@ func (o *optionsSuite) TestGetAuthMethods() {
 	for _, t := range tests { //nolint:gocritic // rangeValCopy
 		o.Run(t.message, func() {
 			// setup env vars, if any
-			tmpMap := make(map[string]string)
 			for k, v := range t.envVars {
-				tmpMap[k] = os.Getenv(k)
-				o.NoError(os.Setenv(k, v))
+				o.T().Setenv(k, v)
 			}
 
 			// apply test
 			auth, err := getAuthMethods(t.options)
 			if t.hasError {
 				if t.err != nil {
-					o.ErrorIs(err, t.err, t.message)
+					o.Require().ErrorIs(err, t.err, t.message)
 				} else {
-					o.EqualError(err, t.errMessage, t.message)
+					o.Require().EqualError(err, t.errMessage, t.message)
 				}
 			} else {
-				o.NoError(err, t.message)
+				o.Require().NoError(err, t.message)
 				o.Len(auth, t.returnCount, "auth count")
-			}
-
-			// return env vars to original value
-			for k, v := range tmpMap {
-				o.NoError(os.Setenv(k, v))
 			}
 		})
 	}
 }
 
-type getClientTest struct {
-	options   Options
-	authority authority.Authority
-	hasError  bool
-	err       error
-	errRegex  string
-	message   string
-}
-
 func (o *optionsSuite) TestGetClient() {
 	auth, err := authority.NewAuthority("someuser@badhost")
-	o.NoError(err)
+	o.Require().NoError(err)
 
 	authNoUser, err := authority.NewAuthority("badhost")
-	o.NoError(err)
+	o.Require().NoError(err)
 
 	// Set environment variable for testing
-	origEnvUsername := os.Getenv("VFS_SFTP_USERNAME")
-	defer func() {
-		// Reset environment variable after test
-		if origEnvUsername != "" {
-			err := os.Setenv("VFS_SFTP_USERNAME", origEnvUsername)
-			o.NoError(err, "restoring original VFS_SFTP_USERNAME env var")
-		} else {
-			err := os.Unsetenv("VFS_SFTP_USERNAME")
-			o.NoError(err, "unsetting VFS_SFTP_USERNAME env var")
-		}
-	}()
-	err = os.Setenv("VFS_SFTP_USERNAME", "envuser")
-	o.NoError(err)
+	o.T().Setenv("VFS_SFTP_USERNAME", "envuser")
 
-	tests := []getClientTest{
+	tests := []struct {
+		options   Options
+		authority authority.Authority
+		hasError  bool
+		err       error
+		errRegex  string
+		message   string
+	}{
 		{
 			authority: auth,
 			options: Options{
@@ -505,16 +460,15 @@ func (o *optionsSuite) TestGetClient() {
 		o.Run(t.message, func() {
 			_, _, err := GetClient(t.authority, t.options)
 			if t.hasError {
-				if o.Error(err, "error found") {
-					if t.err != nil {
-						o.ErrorIs(err, t.err, t.message)
-					} else {
-						re := regexp.MustCompile(t.errRegex)
-						o.Regexp(re, err.Error(), "error matches")
-					}
+				o.Require().Error(err)
+				if t.err != nil {
+					o.Require().ErrorIs(err, t.err, t.message)
+				} else {
+					re := regexp.MustCompile(t.errRegex)
+					o.Regexp(re, err.Error(), "error matches")
 				}
 			} else {
-				o.NoError(err, t.message)
+				o.Require().NoError(err, t.message)
 			}
 		})
 	}
@@ -525,19 +479,30 @@ func (o *optionsSuite) TestMarshalOptions() {
 	pw := "secret1234"
 	kh := "/path/to/known_hosts"
 
-	opts := map[string]interface{}{
+	opts := map[string]any{
 		"password":    pw,
 		"keyFilePath": kh,
 	}
 
 	raw, err := json.Marshal(opts)
-	o.NoError(err)
+	o.Require().NoError(err)
 	optStruct := &Options{}
 	err = json.Unmarshal(raw, optStruct)
-	o.NoError(err)
+	o.Require().NoError(err)
 
 	o.Equal(kh, optStruct.KeyFilePath, "KeyFilePath check")
 	o.Equal(pw, optStruct.Password, "Password check")
+}
+
+func (o *optionsSuite) TestDefaultKeyExchanges() {
+	o.Require().NotEmpty(defaultSSHConfig.KeyExchanges)
+	o.Equal(ssh.KeyExchangeMLKEM768X25519, defaultSSHConfig.KeyExchanges[0], "hybrid ML-KEM is preferred")
+	o.Contains(defaultSSHConfig.KeyExchanges, ssh.KeyExchangeCurve25519, "classical exchanges remain as fallback")
+
+	o.Equal(defaultSSHConfig.KeyExchanges, getSSHConfig(Options{}).KeyExchanges)
+
+	custom := getSSHConfig(Options{KeyExchanges: []string{"ecdh-sha2-nistp256"}})
+	o.Equal([]string{"ecdh-sha2-nistp256"}, custom.KeyExchanges, "an explicit list replaces the default")
 }
 
 func (o *optionsSuite) TestGetSSHConfig() {
@@ -628,26 +593,26 @@ func (o *optionsSuite) TestGetFileMode() {
 		},
 		{
 			name:            "ValidOctalString",
-			filePermissions: utils.Ptr("0755"),
-			expectedMode:    utils.Ptr(os.FileMode(0755)),
+			filePermissions: new("0755"),
+			expectedMode:    new(os.FileMode(0755)),
 			expectError:     false,
 		},
 		{
 			name:            "InvalidString",
-			filePermissions: utils.Ptr("invalid"),
+			filePermissions: new("invalid"),
 			expectedMode:    nil,
 			expectError:     true,
 		},
 		{
 			name:            "EmptyString",
-			filePermissions: utils.Ptr(""),
+			filePermissions: new(""),
 			expectedMode:    nil,
 			expectError:     true,
 		},
 		{
 			name:            "ValidDecimalString",
-			filePermissions: utils.Ptr("493"), // 0755 in decimal
-			expectedMode:    utils.Ptr(os.FileMode(0755)),
+			filePermissions: new("493"), // 0755 in decimal
+			expectedMode:    new(os.FileMode(0755)),
 			expectError:     false,
 		},
 	}
@@ -659,9 +624,9 @@ func (o *optionsSuite) TestGetFileMode() {
 			}
 			mode, err := opts.GetFileMode()
 			if tt.expectError {
-				o.Error(err)
+				o.Require().Error(err)
 			} else {
-				o.NoError(err)
+				o.Require().NoError(err)
 				o.Equal(tt.expectedMode, mode)
 			}
 		})

@@ -8,6 +8,8 @@ import (
 	"cloud.google.com/go/storage"
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/api/option"
+
+	"github.com/c2fo/vfs/v7/utils"
 )
 
 type fileSystemSuite struct {
@@ -20,42 +22,42 @@ func TestFileSystemSuite(t *testing.T) {
 
 func (s *fileSystemSuite) TestNewFile() {
 	testCases := []struct {
-		description       string
-		volume            string
-		filename          string
-		expectedErrString string
-		nilFS             bool
+		description string
+		volume      string
+		filename    string
+		expectedErr error
+		nilFS       bool
 	}{
 		{
-			description:       "nil filesystem",
-			volume:            "bucket",
-			filename:          "/file.txt",
-			expectedErrString: "non-nil gs.FileSystem pointer is required",
-			nilFS:             true,
+			description: "nil filesystem",
+			volume:      "bucket",
+			filename:    "/file.txt",
+			expectedErr: errFileSystemRequired,
+			nilFS:       true,
 		},
 		{
-			description:       "empty volume",
-			volume:            "",
-			filename:          "/file.txt",
-			expectedErrString: "non-empty strings for Bucket and Key are required",
+			description: "empty volume",
+			volume:      "",
+			filename:    "/file.txt",
+			expectedErr: errAuthorityAndPathRequired,
 		},
 		{
-			description:       "empty filename",
-			volume:            "bucket",
-			filename:          "",
-			expectedErrString: "non-empty strings for Bucket and Key are required",
+			description: "empty filename",
+			volume:      "bucket",
+			filename:    "",
+			expectedErr: errAuthorityAndPathRequired,
 		},
 		{
-			description:       "invalid filename",
-			volume:            "bucket",
-			filename:          "/file.txt/",
-			expectedErrString: "absolute file path is invalid - must include leading slash and may not include trailing slash",
+			description: "invalid filename",
+			volume:      "bucket",
+			filename:    "/file.txt/",
+			expectedErr: utils.ErrBadAbsFilePath,
 		},
 		{
-			description:       "valid filename",
-			volume:            "bucket",
-			filename:          "/file.txt",
-			expectedErrString: "",
+			description: "valid filename",
+			volume:      "bucket",
+			filename:    "/file.txt",
+			expectedErr: nil,
 		},
 	}
 
@@ -66,53 +68,53 @@ func (s *fileSystemSuite) TestNewFile() {
 				fs = nil
 			}
 			_, err := fs.NewFile(tc.volume, tc.filename)
-			if tc.expectedErrString == "" {
-				s.NoError(err)
+			if tc.expectedErr == nil {
+				s.Require().NoError(err)
 				return
 			}
-			s.EqualError(err, tc.expectedErrString)
+			s.Require().ErrorIs(err, tc.expectedErr)
 		})
 	}
 }
 
 func (s *fileSystemSuite) TestNewLocation() {
 	testCases := []struct {
-		description       string
-		volume            string
-		name              string
-		expectedErrString string
-		nilFS             bool
+		description string
+		volume      string
+		name        string
+		expectedErr error
+		nilFS       bool
 	}{
 		{
-			description:       "nil filesystem",
-			volume:            "bucket",
-			name:              "/",
-			expectedErrString: "non-nil gs.FileSystem pointer is required",
-			nilFS:             true,
+			description: "nil filesystem",
+			volume:      "bucket",
+			name:        "/",
+			expectedErr: errFileSystemRequired,
+			nilFS:       true,
 		},
 		{
-			description:       "empty volume",
-			volume:            "",
-			name:              "/",
-			expectedErrString: "non-empty strings for bucket and key are required",
+			description: "empty volume",
+			volume:      "",
+			name:        "/",
+			expectedErr: errAuthorityAndPathRequired,
 		},
 		{
-			description:       "empty name",
-			volume:            "bucket",
-			name:              "",
-			expectedErrString: "non-empty strings for bucket and key are required",
+			description: "empty name",
+			volume:      "bucket",
+			name:        "",
+			expectedErr: errAuthorityAndPathRequired,
 		},
 		{
-			description:       "invalid name",
-			volume:            "bucket",
-			name:              "/path",
-			expectedErrString: "absolute location path is invalid - must include leading and trailing slashes",
+			description: "invalid name",
+			volume:      "bucket",
+			name:        "/path",
+			expectedErr: utils.ErrBadAbsLocationPath,
 		},
 		{
-			description:       "valid name",
-			volume:            "bucket",
-			name:              "/path/",
-			expectedErrString: "",
+			description: "valid name",
+			volume:      "bucket",
+			name:        "/path/",
+			expectedErr: nil,
 		},
 	}
 
@@ -123,11 +125,11 @@ func (s *fileSystemSuite) TestNewLocation() {
 				fs = nil
 			}
 			_, err := fs.NewLocation(tc.volume, tc.name)
-			if tc.expectedErrString == "" {
-				s.NoError(err)
+			if tc.expectedErr == nil {
+				s.Require().NoError(err)
 				return
 			}
-			s.EqualError(err, tc.expectedErrString)
+			s.Require().ErrorIs(err, tc.expectedErr)
 		})
 	}
 }
@@ -160,6 +162,9 @@ func (c *mockClientCreator) NewClient(ctx context.Context, opts ...option.Client
 }
 
 func (s *fileSystemSuite) TestClient() {
+	credentialFile, err := writeAuthorizedUserCredentials(s.T().TempDir())
+	s.Require().NoError(err)
+
 	testCases := []struct {
 		name         string
 		setup        func() *FileSystem
@@ -196,6 +201,29 @@ func (s *fileSystemSuite) TestClient() {
 			expectError:  true,
 			expectNotNil: false,
 		},
+		{
+			name: "Impersonation with ADC base",
+			setup: func() *FileSystem {
+				s.T().Setenv("GOOGLE_APPLICATION_CREDENTIALS", credentialFile)
+				return NewFileSystem(
+					WithContext(s.T().Context()),
+					WithOptions(Options{ImpersonateServiceAccount: testServiceAccount}),
+				)
+			},
+			expectError:  false,
+			expectNotNil: true,
+		},
+		{
+			name: "Impersonation with APIKey",
+			setup: func() *FileSystem {
+				return NewFileSystem(
+					WithContext(s.T().Context()),
+					WithOptions(Options{ImpersonateServiceAccount: testServiceAccount, APIKey: "test-api-key"}),
+				)
+			},
+			expectError:  true,
+			expectNotNil: false,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -205,9 +233,9 @@ func (s *fileSystemSuite) TestClient() {
 			client, err := fs.Client()
 
 			if tc.expectError {
-				s.Error(err)
+				s.Require().Error(err)
 			} else {
-				s.NoError(err)
+				s.Require().NoError(err)
 			}
 
 			if tc.expectNotNil {
@@ -219,9 +247,44 @@ func (s *fileSystemSuite) TestClient() {
 	}
 }
 
+func (s *fileSystemSuite) TestGetClient() {
+	credentialFile, err := writeAuthorizedUserCredentials(s.T().TempDir())
+	s.Require().NoError(err)
+
+	tests := []struct {
+		name        string
+		input       Options
+		expectedErr error
+	}{
+		{
+			name:  "Impersonation with credential file base",
+			input: Options{ImpersonateServiceAccount: testServiceAccount, CredentialFile: credentialFile},
+		},
+		{
+			name:        "Impersonation with APIKey",
+			input:       Options{ImpersonateServiceAccount: testServiceAccount, APIKey: "test-api-key"},
+			expectedErr: errAPIKeyWithImpersonation,
+		},
+	}
+
+	for _, tt := range tests { //nolint:gocritic // rangeValCopy
+		s.Run(tt.name, func() {
+			client, err := GetClient(s.T().Context(), tt.input)
+			if tt.expectedErr != nil {
+				s.Require().ErrorIs(err, tt.expectedErr)
+				s.Nil(client)
+				return
+			}
+			s.Require().NoError(err)
+			s.Require().NotNil(client)
+			s.NoError(client.Close())
+		})
+	}
+}
+
 func (s *fileSystemSuite) TestWithContext() {
 	fs := &FileSystem{}
-	ctx := context.Background()
+	ctx := s.T().Context()
 	fs = fs.WithContext(ctx)
 	s.Equal(ctx, fs.ctx)
 }

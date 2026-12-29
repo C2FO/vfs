@@ -14,6 +14,11 @@ import (
 	"github.com/c2fo/vfs/v7/utils/authority"
 )
 
+var (
+	errLocationRequired = errors.New("non-nil sftp.Location pointer receiver is required")
+	errPathRequired     = errors.New("non-empty string relativePath is required")
+)
+
 // Location implements the vfs.Location interface specific to sftp fs.
 type Location struct {
 	fileSystem *FileSystem
@@ -34,7 +39,7 @@ func (l *Location) List() ([]string, error) {
 
 	fileinfos, err := client.ReadDir(l.Path())
 	if err != nil {
-		if err == os.ErrNotExist {
+		if errors.Is(err, os.ErrNotExist) {
 			return filenames, nil
 		}
 		return filenames, err
@@ -124,7 +129,7 @@ func (l *Location) Exists() (bool, error) {
 	defer l.fileSystem.connTimerStart()
 
 	info, err := client.Stat(l.Path())
-	if err != nil && err == os.ErrNotExist {
+	if err != nil && errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	} else if err != nil {
 		return false, err
@@ -137,15 +142,15 @@ func (l *Location) Exists() (bool, error) {
 	return true, nil
 }
 
-// NewLocation makes a copy of the underlying Location, then modifies its path by calling ChangeDir with the
-// relativePath argument, returning the resulting location.
+// NewLocation returns a new Location for relativePath, resolved against the current Location's path. The current
+// Location is not modified.
 func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 	if l == nil {
-		return nil, errors.New("non-nil sftp.Location pointer receiver is required")
+		return nil, errLocationRequired
 	}
 
 	if relativePath == "" {
-		return nil, errors.New("non-empty string relativePath is required")
+		return nil, errPathRequired
 	}
 
 	if err := utils.ValidateRelativeLocationPath(relativePath); err != nil {
@@ -163,11 +168,11 @@ func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 // argument is expected to be a relative path to the location's current path.
 func (l *Location) NewFile(relFilePath string, opts ...options.NewFileOption) (vfs.File, error) {
 	if l == nil {
-		return nil, errors.New("non-nil sftp.Location pointer receiver is required")
+		return nil, errLocationRequired
 	}
 
 	if relFilePath == "" {
-		return nil, errors.New("non-empty string filePath is required")
+		return nil, errPathRequired
 	}
 
 	err := utils.ValidateRelativeFilePath(relFilePath)
@@ -185,7 +190,6 @@ func (l *Location) NewFile(relFilePath string, opts ...options.NewFileOption) (v
 		path:     utils.EnsureLeadingSlash(path.Join(l.path, relFilePath)),
 		opts:     opts,
 	}, nil
-
 }
 
 // DeleteFile removes the file at fileName path.

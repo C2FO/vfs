@@ -171,15 +171,13 @@ func (s *vfsSimpleSuite) TestParseURI() {
 		s.Run(test.message, func() {
 			scheme, authority, path, err := parseURI(test.uri)
 			if test.err != nil {
-				s.Error(err, test.message)
-				if errors.Is(err, test.err) {
-					s.True(errors.Is(err, test.err), test.message)
-				} else {
+				s.Require().Error(err, test.message)
+				if !errors.Is(err, test.err) {
 					// this is necessary since we can't recreate sentinel errors from url.Parse() to do errors.Is() comparison
-					s.Contains(err.Error(), test.err.Error(), test.message)
+					s.Require().ErrorContains(err, test.err.Error(), test.message)
 				}
 			} else {
-				s.NoError(err, test.message)
+				s.Require().NoError(err, test.message)
 				s.Equal(test.scheme, scheme, test.message)
 				s.Equal(test.authority, authority, test.message)
 				s.Equal(test.path, path, test.message)
@@ -190,15 +188,21 @@ func (s *vfsSimpleSuite) TestParseURI() {
 
 func (s *vfsSimpleSuite) TestParseSupportedURI() {
 	// register backend fs's that have a mock client injected that we can introspect in tests to ensure we right the right fs back
-	backend.Register("s3://mybucket/", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("bucket1"))))
-	backend.Register("s3://otherbucket/", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("bucket2"))))
-	backend.Register("s3://mybucket/path/", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("path"))))
-	backend.Register("s3://mybucket/path/file.txt", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("file1"))))
-	backend.Register("s3://mybucket/path/file.txt.pgp", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("file2"))))
+	cliBucket1 := mocks.NewClient(s.T())
+	cliBucket2 := mocks.NewClient(s.T())
+	cliPath := mocks.NewClient(s.T())
+	cliFile1 := mocks.NewClient(s.T())
+	cliFile2 := mocks.NewClient(s.T())
+	backend.Register("s3://mybucket/", s3.NewFileSystem(s3.WithClient(cliBucket1)))
+	backend.Register("s3://otherbucket/", s3.NewFileSystem(s3.WithClient(cliBucket2)))
+	backend.Register("s3://mybucket/path/", s3.NewFileSystem(s3.WithClient(cliPath)))
+	backend.Register("s3://mybucket/path/file.txt", s3.NewFileSystem(s3.WithClient(cliFile1)))
+	backend.Register("s3://mybucket/path/file.txt.pgp", s3.NewFileSystem(s3.WithClient(cliFile2)))
 
 	tests := []struct {
-		uri, message, scheme, authority, path, regFS string
-		err                                          error
+		uri, message, scheme, authority, path string
+		cli                                   s3.Client
+		err                                   error
 	}{
 		{
 			uri:       "s3://mybucket/",
@@ -207,7 +211,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "mybucket",
 			path:      "/",
-			regFS:     "bucket1",
+			cli:       cliBucket1,
 		},
 		{
 			uri:       "s3://otherbucket/",
@@ -216,7 +220,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "otherbucket",
 			path:      "/",
-			regFS:     "bucket2",
+			cli:       cliBucket2,
 		},
 		{
 			uri:       "s3://mybucket/unregistered/path/",
@@ -225,7 +229,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "mybucket",
 			path:      "/unregistered/path/",
-			regFS:     "bucket1",
+			cli:       cliBucket1,
 		},
 		{
 			uri:       "s3://mybucket/path/",
@@ -234,7 +238,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "mybucket",
 			path:      "/path/",
-			regFS:     "path",
+			cli:       cliPath,
 		},
 		{
 			uri:       "s3://mybucket/path/and/more/path/",
@@ -243,7 +247,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "mybucket",
 			path:      "/path/and/more/path/",
-			regFS:     "path",
+			cli:       cliPath,
 		},
 		{
 			uri:       "s3://mybucket/path/file.txt",
@@ -252,7 +256,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "mybucket",
 			path:      "/path/file.txt",
-			regFS:     "file1",
+			cli:       cliFile1,
 		},
 		{
 			uri:       "s3://mybucket/path/file.txt.tar.gz",
@@ -261,7 +265,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "mybucket",
 			path:      "/path/file.txt.tar.gz",
-			regFS:     "file1",
+			cli:       cliFile1,
 		},
 		{
 			uri:       "s3://mybucket/path/file.txt.pgp",
@@ -270,7 +274,7 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 			scheme:    "s3",
 			authority: "mybucket",
 			path:      "/path/file.txt.pgp",
-			regFS:     "file2",
+			cli:       cliFile2,
 		},
 	}
 
@@ -278,15 +282,13 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 		s.Run(test.message, func() {
 			fs, authority, path, err := parseSupportedURI(test.uri)
 			if test.err != nil {
-				s.Error(err, test.message)
-				if errors.Is(err, test.err) {
-					s.True(errors.Is(err, test.err), test.message)
-				} else {
+				s.Require().Error(err, test.message)
+				if !errors.Is(err, test.err) {
 					// this is necessary since we can't recreate sentinel errors from url.Parse() to do errors.Is() comparison
-					s.Contains(err.Error(), test.err.Error(), test.message)
+					s.Require().ErrorContains(err, test.err.Error(), test.message)
 				}
 			} else {
-				s.NoError(err, test.message)
+				s.Require().NoError(err, test.message)
 				s.Equal(test.scheme, fs.Scheme(), test.message)
 				s.Equal(test.authority, authority, test.message)
 				s.Equal(test.path, path, test.message)
@@ -294,12 +296,8 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 				switch fs.Scheme() {
 				case "s3":
 					s3cli, err := fs.(*s3.FileSystem).Client()
-					s.NoError(err, test.message)
-					if c, ok := s3cli.(*namedS3ClientMock); ok {
-						s.Equal(c.RegName, test.regFS, test.message)
-					} else {
-						s.Fail("should have returned mock", test.message)
-					}
+					s.Require().NoError(err, test.message)
+					s.Same(test.cli, s3cli, test.message)
 				default:
 					s.Fail("we should have a case for returned fs type", test.message)
 				}
@@ -309,79 +307,61 @@ func (s *vfsSimpleSuite) TestParseSupportedURI() {
 }
 
 func (s *vfsSimpleSuite) TestNewFile() {
-	backend.Register("s3://filetest/path/", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("filetest-path"))))
-	backend.Register("s3://filetest/", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("filetest-bucket"))))
+	cliPath := mocks.NewClient(s.T())
+	cliBucket := mocks.NewClient(s.T())
+	backend.Register("s3://filetest/path/", s3.NewFileSystem(s3.WithClient(cliPath)))
+	backend.Register("s3://filetest/", s3.NewFileSystem(s3.WithClient(cliBucket)))
 
 	// success
 	goodURI := "s3://filetest/path/file.txt"
 	file, err := NewFile(goodURI)
-	s.NoError(err, "no error expected for NewFile")
-	s.IsType(file, &s3.File{}, "should be an s3.File")
+	s.Require().NoError(err, "no error expected for NewFile")
+	s.IsType((*s3.File)(nil), file, "should be an s3.File")
 	s.Equal(file.URI(), goodURI)
 	s3cli, err := file.Location().FileSystem().(*s3.FileSystem).Client()
-	s.NoError(err, "no error expected")
-	if c, ok := s3cli.(*namedS3ClientMock); ok {
-		s.Equal(c.RegName, "filetest-path", "should be 'filetest-path', not 'filetest-bucket' or 's3'")
-	} else {
-		s.Fail("should have returned mock", "should not reach this")
-	}
+	s.Require().NoError(err, "no error expected")
+	s.Same(cliPath, s3cli, "should be 'filetest-path', not 'filetest-bucket' or 's3'")
 
 	// failure
 	badURI := "unknown://filetest/path/file.txt"
 	file, err = NewFile(badURI)
-	s.Error(err, "error expected for NewFile")
+	s.Require().Error(err, "error expected for NewFile")
 	s.Nil(file, "file should be nil")
-	s.True(errors.Is(err, ErrRegFsNotFound))
+	s.Require().ErrorIs(err, ErrRegFsNotFound)
 
 	badURI = ""
 	file, err = NewFile(badURI)
-	s.Error(err, "error expected for NewFile")
+	s.Require().Error(err, "error expected for NewFile")
 	s.Nil(file, "file should be nil")
-	s.True(errors.Is(err, ErrBlankURI))
+	s.Require().ErrorIs(err, ErrBlankURI)
 }
 
 func (s *vfsSimpleSuite) TestNewLocation() {
-	backend.Register("s3://loctest/path/", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("loctest-path"))))
-	backend.Register("s3://loctest/", s3.NewFileSystem(s3.WithClient(getS3NamedClientMock("loctest-bucket"))))
+	cliPath := mocks.NewClient(s.T())
+	cliBucket := mocks.NewClient(s.T())
+	backend.Register("s3://loctest/path/", s3.NewFileSystem(s3.WithClient(cliPath)))
+	backend.Register("s3://loctest/", s3.NewFileSystem(s3.WithClient(cliBucket)))
 
 	// success
 	goodURI := "s3://loctest/path/to/here/"
 	loc, err := NewLocation(goodURI)
-	s.NoError(err, "no error expected for NewLocation")
-	s.IsType(loc, &s3.Location{}, "should be an s3.Location")
+	s.Require().NoError(err, "no error expected for NewLocation")
+	s.IsType((*s3.Location)(nil), loc, "should be an s3.Location")
 	s.Equal(loc.URI(), goodURI)
 	s3cli, err := loc.FileSystem().(*s3.FileSystem).Client()
-	s.NoError(err, "no error expected")
-	if c, ok := s3cli.(*namedS3ClientMock); ok {
-		s.Equal(c.RegName, "loctest-path", "should be 'loctest-path', not 'loctest-bucket' or 's3'")
-	} else {
-		s.Fail("should have returned mock", "should not reach this")
-	}
+	s.Require().NoError(err, "no error expected")
+	s.Same(cliPath, s3cli, "should be 'loctest-path', not 'loctest-bucket' or 's3'")
 
 	// failure
 	badURI := "unknown://filetest/path/to/here/"
 	loc, err = NewLocation(badURI)
-	s.Error(err, "error expected for NewLocation")
+	s.Require().Error(err, "error expected for NewLocation")
 	s.Nil(loc, "location should be nil")
-	s.True(errors.Is(err, ErrRegFsNotFound))
+	s.Require().ErrorIs(err, ErrRegFsNotFound)
 
 	badURI = ""
 	loc, err = NewLocation(badURI)
-	s.Error(err, "error expected for NewLocation")
+	s.Require().Error(err, "error expected for NewLocation")
 	s.Nil(loc, "location should be nil")
-	s.True(errors.Is(err, ErrBlankURI))
-}
-
-type namedS3ClientMock struct {
-	*mocks.Client
-	RegName string
-}
-
-// getS3NamedClientMock returns an s3 client that satisfies the interface but we only really care about the name,
-// to introspect in the test return
-func getS3NamedClientMock(name string) *namedS3ClientMock {
-	return &namedS3ClientMock{
-		Client:  &mocks.Client{},
-		RegName: name,
-	}
+	s.Require().ErrorIs(err, ErrBlankURI)
 }

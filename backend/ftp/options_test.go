@@ -2,7 +2,6 @@ package ftp
 
 import (
 	"bytes"
-	"context"
 	"crypto/tls"
 	"os"
 	"testing"
@@ -42,7 +41,7 @@ func (s *optionsSuite) TestFetchUsername() {
 		{
 			description: "env var is set",
 			authority:   "host.com",
-			envVar:      ptrString("alice"),
+			envVar:      new("alice"),
 			expected:    "alice",
 		},
 		{
@@ -56,7 +55,7 @@ func (s *optionsSuite) TestFetchUsername() {
 		{
 			description: "options username overrides env var",
 			authority:   "host.com",
-			envVar:      ptrString("bob"),
+			envVar:      new("bob"),
 			options: Options{
 				Username: "alice",
 			},
@@ -67,19 +66,18 @@ func (s *optionsSuite) TestFetchUsername() {
 	for _, test := range tests {
 		s.Run(test.description, func() {
 			if test.envVar != nil {
-				err := os.Setenv(envUsername, *test.envVar)
-				s.NoError(err, test.description)
+				s.T().Setenv(envUsername, *test.envVar)
 			}
 
 			auth, err := authority.NewAuthority(test.authority)
-			s.NoError(err, test.description)
+			s.Require().NoError(err, test.description)
 
 			username := fetchUsername(auth, test.options)
 			s.Equal(test.expected, username, test.description)
 
 			if test.envVar != nil {
 				err := os.Unsetenv(envUsername)
-				s.NoError(err, test.description)
+				s.Require().NoError(err, test.description)
 			}
 		})
 	}
@@ -99,17 +97,17 @@ func (s *optionsSuite) TestFetchPassword() {
 		{
 			description: "env var is set but with empty value",
 			expected:    "",
-			envVar:      ptrString(""),
+			envVar:      new(""),
 		},
 		{
 			description: "env var is set, value should override",
 			expected:    "12abc3",
-			envVar:      ptrString("12abc3"),
+			envVar:      new("12abc3"),
 		},
 		{
 			description: "option should override",
 			expected:    "xyz123",
-			envVar:      ptrString("12abc3"),
+			envVar:      new("12abc3"),
 			options: Options{
 				Password: "xyz123",
 			},
@@ -119,8 +117,7 @@ func (s *optionsSuite) TestFetchPassword() {
 	for _, test := range tests { //nolint:gocritic //rangeValCopy but changing breaks ide integration for table-driven tests
 		s.Run(test.description, func() {
 			if test.envVar != nil {
-				err := os.Setenv(envPassword, *test.envVar)
-				s.NoError(err, test.description)
+				s.T().Setenv(envPassword, *test.envVar)
 			}
 
 			password := fetchPassword(test.options)
@@ -151,11 +148,10 @@ func (s *optionsSuite) TestFetchHostPortString() {
 	for _, test := range tests {
 		s.Run(test.description, func() {
 			auth, err := authority.NewAuthority(test.authority)
-			s.NoError(err, test.description)
+			s.Require().NoError(err, test.description)
 
 			if test.envVar != nil {
-				err := os.Setenv(envPassword, *test.envVar)
-				s.NoError(err, test.description)
+				s.T().Setenv(envPassword, *test.envVar)
 			}
 
 			hostPortString := fetchHostPortString(auth)
@@ -165,8 +161,8 @@ func (s *optionsSuite) TestFetchHostPortString() {
 }
 
 func (s *optionsSuite) TestIsDisableEPSV() {
-	var trueVal = true
-	var falseVal = false
+	trueVal := true
+	falseVal := false
 	tests := []struct {
 		description string
 		options     Options
@@ -179,27 +175,27 @@ func (s *optionsSuite) TestIsDisableEPSV() {
 		},
 		{
 			description: "env var is set but empty",
-			envVar:      ptrString(""),
+			envVar:      new(""),
 			expected:    false,
 		},
 		{
 			description: "env var is set and is a non-true value",
-			envVar:      ptrString("not expected"),
+			envVar:      new("not expected"),
 			expected:    false,
 		},
 		{
 			description: "env var is set and is a `false` value",
-			envVar:      ptrString("false"),
+			envVar:      new("false"),
 			expected:    false,
 		},
 		{
 			description: "env var is set and is '1' value",
-			envVar:      ptrString("1"),
+			envVar:      new("1"),
 			expected:    true,
 		},
 		{
 			description: "env var is set and is 'true'",
-			envVar:      ptrString("true"),
+			envVar:      new("true"),
 			expected:    true,
 		},
 		{
@@ -218,7 +214,7 @@ func (s *optionsSuite) TestIsDisableEPSV() {
 		},
 		{
 			description: "env var is set true but Options is set to false'",
-			envVar:      ptrString("true"),
+			envVar:      new("true"),
 			options: Options{
 				DisableEPSV: &falseVal,
 			},
@@ -226,7 +222,7 @@ func (s *optionsSuite) TestIsDisableEPSV() {
 		},
 		{
 			description: "env var is set true but Options is set to false'",
-			envVar:      ptrString("false"),
+			envVar:      new("false"),
 			options: Options{
 				DisableEPSV: &trueVal,
 			},
@@ -237,8 +233,7 @@ func (s *optionsSuite) TestIsDisableEPSV() {
 	for _, test := range tests { //nolint:gocritic //rangeValCopy but changing breaks ide integration for table-driven tests
 		s.Run(test.description, func() {
 			if test.envVar != nil {
-				err := os.Setenv(envDisableEPSV, *test.envVar)
-				s.NoError(err, test.description)
+				s.T().Setenv(envDisableEPSV, *test.envVar)
 			}
 
 			disabled := isDisableOption(test.options)
@@ -301,7 +296,7 @@ func (s *optionsSuite) TestFetchTLSConfig() {
 	for _, test := range tests {
 		s.Run(test.description, func() {
 			auth, err := authority.NewAuthority(test.authority)
-			s.NoError(err, test.description)
+			s.Require().NoError(err, test.description)
 
 			tlsCfg := fetchTLSConfig(auth, test.options)
 			s.Equal(test.expected.MinVersion, tlsCfg.MinVersion, test.description)
@@ -343,22 +338,22 @@ func (s *optionsSuite) TestFetchProtocol() {
 		},
 		{
 			description: "env var is set but empty",
-			envVar:      ptrString(""),
+			envVar:      new(""),
 			expected:    "",
 		},
 		{
 			description: "env var is set to ftps",
-			envVar:      ptrString("FTPS"),
+			envVar:      new("FTPS"),
 			expected:    ProtocolFTPS,
 		},
 		{
 			description: "env var is set to ftpes",
-			envVar:      ptrString("FTPES"),
+			envVar:      new("FTPES"),
 			expected:    ProtocolFTPES,
 		},
 		{
 			description: "env var is set to garbage",
-			envVar:      ptrString("blah"),
+			envVar:      new("blah"),
 			expected:    "blah",
 		},
 		{
@@ -370,7 +365,7 @@ func (s *optionsSuite) TestFetchProtocol() {
 		},
 		{
 			description: "options set to FTPES - overriding FTPS",
-			envVar:      ptrString("FTPS"),
+			envVar:      new("FTPS"),
 			options: Options{
 				Protocol: ProtocolFTPES,
 			},
@@ -380,10 +375,9 @@ func (s *optionsSuite) TestFetchProtocol() {
 
 	for _, test := range tests { //nolint:gocritic //rangeValCopy but changing breaks ide integration for table-driven tests
 		s.Run(test.description, func() {
-			s.NoError(os.Unsetenv(envProtocol))
+			s.Require().NoError(os.Unsetenv(envProtocol))
 			if test.envVar != nil {
-				err := os.Setenv(envProtocol, *test.envVar)
-				s.NoError(err, test.description)
+				s.T().Setenv(envProtocol, *test.envVar)
 			}
 
 			protocol := fetchProtocol(test.options)
@@ -408,19 +402,19 @@ func (s *optionsSuite) TestFetchDialOptions() {
 		{
 			description: "protocol env var is set to FTPS",
 			authority:   "user@host.com",
-			envVar:      ptrString(ProtocolFTPS),
+			envVar:      new(ProtocolFTPS),
 			expected:    3,
 		},
 		{
 			description: "protocol env var is set to FTPES",
 			authority:   "user@host.com",
-			envVar:      ptrString(ProtocolFTPES),
+			envVar:      new(ProtocolFTPES),
 			expected:    3,
 		},
 		{
 			description: "protocol is set to empty",
 			authority:   "user@host.com",
-			envVar:      ptrString(""),
+			envVar:      new(""),
 			expected:    2,
 		},
 		{
@@ -470,19 +464,14 @@ func (s *optionsSuite) TestFetchDialOptions() {
 	for _, test := range tests {
 		s.Run(test.description, func() {
 			if test.envVar != nil {
-				err := os.Setenv(envProtocol, *test.envVar)
-				s.NoError(err, test.description)
+				s.T().Setenv(envProtocol, *test.envVar)
 			}
 
 			auth, err := authority.NewAuthority(test.authority)
-			s.NoError(err, test.description)
+			s.Require().NoError(err, test.description)
 
-			dialOpts := fetchDialOptions(context.Background(), auth, test.options)
+			dialOpts := fetchDialOptions(s.T().Context(), auth, test.options)
 			s.Len(dialOpts, test.expected, test.description)
 		})
 	}
-}
-
-func ptrString(str string) *string {
-	return &str
 }

@@ -25,7 +25,7 @@ type dataConn struct {
 // in a single op connection.
 func (dc *dataConn) Delete(path string) error {
 	if dc.mode != types.SingleOp {
-		return singleOpInvalidDataconnType
+		return errDataconnSingleOpInvalid
 	}
 	return dc.c.Delete(path)
 }
@@ -35,7 +35,7 @@ func (dc *dataConn) Delete(path string) error {
 // in a single op connection.
 func (dc *dataConn) GetEntry(p string) (*_ftp.Entry, error) {
 	if dc.mode != types.SingleOp {
-		return nil, singleOpInvalidDataconnType
+		return nil, errDataconnSingleOpInvalid
 	}
 	return dc.c.GetEntry(p)
 }
@@ -43,7 +43,7 @@ func (dc *dataConn) GetEntry(p string) (*_ftp.Entry, error) {
 // List conducts an FTP list for the given path. Only allowed in a single op connection.
 func (dc *dataConn) List(p string) ([]*_ftp.Entry, error) {
 	if dc.mode != types.SingleOp {
-		return nil, singleOpInvalidDataconnType
+		return nil, errDataconnSingleOpInvalid
 	}
 	return dc.c.List(p)
 }
@@ -52,7 +52,7 @@ func (dc *dataConn) List(p string) ([]*_ftp.Entry, error) {
 // Only allowed in a single op connection.
 func (dc *dataConn) MakeDir(path string) error {
 	if dc.mode != types.SingleOp {
-		return singleOpInvalidDataconnType
+		return errDataconnSingleOpInvalid
 	}
 	return dc.c.MakeDir(path)
 }
@@ -61,7 +61,7 @@ func (dc *dataConn) MakeDir(path string) error {
 // to the name specified at to. Only allowed in a single op connection.
 func (dc *dataConn) Rename(from, to string) error {
 	if dc.mode != types.SingleOp {
-		return singleOpInvalidDataconnType
+		return errDataconnSingleOpInvalid
 	}
 	return dc.c.Rename(from, to)
 }
@@ -77,7 +77,7 @@ func (dc *dataConn) IsSetTimeSupported() bool {
 // in single op mode.
 func (dc *dataConn) SetTime(path string, t time.Time) error {
 	if dc.mode != types.SingleOp {
-		return singleOpInvalidDataconnType
+		return errDataconnSingleOpInvalid
 	}
 	return dc.c.SetTime(path, t)
 }
@@ -95,7 +95,7 @@ func (dc *dataConn) Mode() types.OpenType {
 // Read will read bytes from the DataConn open file to the given buffer. Only allowed in an open read DataConn
 func (dc *dataConn) Read(buf []byte) (int, error) {
 	if dc.mode != types.OpenRead {
-		return 0, readInvalidDataconnType
+		return 0, errDataconnReadInvalid
 	}
 	return dc.R.Read(buf)
 }
@@ -103,7 +103,10 @@ func (dc *dataConn) Read(buf []byte) (int, error) {
 // Write will write bytes to the DataConn open file.
 func (dc *dataConn) Write(data []byte) (int, error) {
 	if dc.mode != types.OpenWrite {
-		return 0, writeInvalidDataconnType
+		return 0, errDataconnWriteInvalid
+	}
+	if dc.W == nil {
+		return 0, errDataconnWriterNil
 	}
 	return dc.W.Write(data)
 }
@@ -135,20 +138,21 @@ func (dc *dataConn) Close() error {
 	return nil
 }
 
-func getDataConn(ctx context.Context, authority authority.Authority, fs *FileSystem, f *File, t types.OpenType) (types.DataConn, error) {
+func getDataConn(ctx context.Context, a authority.Authority, fs *FileSystem, f *File, t types.OpenType) (types.DataConn, error) {
 	if fs == nil {
 		return nil, errors.New("can not get a dataconn for a nil fileset")
 	}
 	if fs.dataconn != nil && fs.dataconn.Mode() != t {
-		// wrong session type ... close current session and unset it (ps so we can set a new one after)
-		if err := fs.dataconn.Close(); err != nil {
-			return nil, err
+		// wrong session type ... close current session and unset it (so we can set a new one after)
+		closeErr := fs.dataconn.Close()
+		fs.dataconn = nil // always clear; a failed close is still a dead connection
+		if closeErr != nil {
+			return nil, closeErr
 		}
-		fs.dataconn = nil
 	}
 
-	if fs.dataconn == nil || fs.resetConn {
-		client, err := fs.Client(ctx, authority)
+	if fs.dataconn == nil {
+		client, err := fs.Client(ctx, a)
 		if err != nil {
 			return nil, err
 		}
@@ -176,13 +180,28 @@ func getDataConn(ctx context.Context, authority authority.Authority, fs *FileSys
 				c:    client,
 			}
 		}
-		// ensure resetConn is false since we've opened/reopened the file
-		if f != nil {
-			fs.resetConn = false
-		}
 	}
 
 	return fs.dataconn, nil
+}
+
+// nonReflectingReader wraps an io.Reader solely to give it a String method.
+// It exists because client.StorFrom's reader argument is read concurrently
+// (here, by the writer side of the same io.Pipe, on another goroutine) while
+// it's passed through client.StorFrom. In production this is harmless, since
+// nothing else inspects the argument. But in tests, testify's mock formats
+// every argument via fmt's "%v" for its diagnostic diff output - even ones
+// already matched by mock.Anything - and fmt's default struct formatting
+// reads a value's unexported fields directly, bypassing the io.Pipe's own
+// synchronization. That's a genuine data race against the concurrent writer.
+// Implementing Stringer makes fmt use this method instead of reflecting into
+// the wrapped reader's internals.
+type nonReflectingReader struct {
+	io.Reader
+}
+
+func (r *nonReflectingReader) String() string {
+	return "io.Reader"
 }
 
 func openWriteConnection(client types.Client, f *File) (types.DataConn, error) {
@@ -203,7 +222,7 @@ func openWriteConnection(client types.Client, f *File) (types.DataConn, error) {
 	pr, pw := io.Pipe()
 	errChan := make(chan error, 1)
 	go func(errChan chan error) {
-		err := client.StorFrom(f.Path(), pr, uint64(f.offset))
+		err := client.StorFrom(f.Path(), &nonReflectingReader{pr}, uint64(f.offset))
 		errChan <- err
 		// close the pipe reader so that writes to the dataconn aren't blocking.
 		// error will occur when pipereader is already closed - nothing to do in that case.

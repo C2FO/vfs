@@ -1,7 +1,6 @@
 package ftp
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -18,14 +17,14 @@ type fileSystemTestSuite struct {
 }
 
 func (ts *fileSystemTestSuite) SetupTest() {
-	client := &mocks.Client{}
+	client := mocks.NewClient(ts.T())
 	ts.ftpfs = &FileSystem{
 		ftpclient: client,
 	}
 }
 
 func (ts *fileSystemTestSuite) TestNewFileSystem() {
-	newFS := NewFileSystem(WithClient(&mocks.Client{}))
+	newFS := NewFileSystem(WithClient(mocks.NewClient(ts.T())))
 	ts.NotNil(newFS, "Should return a new fileSystem for ftp")
 
 	// test with options
@@ -34,13 +33,13 @@ func (ts *fileSystemTestSuite) TestNewFileSystem() {
 	ts.Equal(ProtocolFTPES, newFS.options.Protocol, "Should set options to ProtocolFTPES")
 
 	// test with client
-	mockClient := &mocks.Client{}
+	mockClient := mocks.NewClient(ts.T())
 	newFS = NewFileSystem(WithClient(mockClient))
 	ts.NotNil(newFS, "Should return a new fileSystem for ftp")
 	ts.Equal(mockClient, newFS.ftpclient, "Should set client to mockClient")
 
 	// test with dataconn
-	newFS = NewFileSystem(WithDataConn(&mocks.DataConn{}))
+	newFS = NewFileSystem(WithDataConn(mocks.NewDataConn(ts.T())))
 	ts.NotNil(newFS, "Should return a new fileSystem for ftp")
 	ts.NotNil(newFS.dataconn, "Should set dataconn to mockDataConn")
 }
@@ -48,7 +47,7 @@ func (ts *fileSystemTestSuite) TestNewFileSystem() {
 func (ts *fileSystemTestSuite) TestNewFile() {
 	filePath := "/path/to/file.txt"
 	file, err := ts.ftpfs.NewFile("host.com", filePath)
-	ts.NoError(err, "No errors returned by NewFile(%s)", filePath)
+	ts.Require().NoError(err, "No errors returned by NewFile(%s)", filePath)
 	ts.NotNil(file, "ftpfs.NewFile(%s) should assign all but first name component to key", filePath)
 }
 
@@ -56,28 +55,28 @@ func (ts *fileSystemTestSuite) TestNewFile_Error() {
 	// test nil pointer
 	var nilftpfs *FileSystem
 	_, err := nilftpfs.NewFile("host.com", "/path/to/file.txt")
-	ts.EqualError(err, "non-nil ftp.FileSystem pointer is required", "errors returned by NewFile")
+	ts.Require().ErrorIs(err, errFileSystemRequired, "errors returned by NewFile")
 
 	// test validation error
 	file, err := ts.ftpfs.NewFile("host.com", "relative/path/to/file.txt")
-	ts.EqualError(err, utils.ErrBadAbsFilePath, "errors returned by NewFile")
+	ts.Require().ErrorIs(err, utils.ErrBadAbsFilePath, "errors returned by NewFile")
 	ts.Nil(file, "NewFile shouldn't return a file")
 
 	filePath := ""
 	file, err = ts.ftpfs.NewFile("", filePath)
-	ts.Error(err, "NewFile(%s)", filePath)
+	ts.Require().Error(err, "NewFile(%s)", filePath)
 	ts.Nil(file, "NewFile(%s) shouldn't return a file", filePath)
 
 	filePath = "/some/file.txt"
 	file, err = ts.ftpfs.NewFile("", filePath)
-	ts.EqualError(err, "non-empty string for authority and path is required", "bad authority")
+	ts.Require().ErrorIs(err, errAuthorityAndPathRequired, "bad authority")
 	ts.Nil(file, "NewFile(%s) shouldn't return a file", filePath)
 }
 
 func (ts *fileSystemTestSuite) TestNewLocation() {
 	locPath := "/path/to/"
 	loc, err := ts.ftpfs.NewLocation("host.com", locPath)
-	ts.NoError(err, "No errors returned by NewLocation(%s)", locPath)
+	ts.Require().NoError(err, "No errors returned by NewLocation(%s)", locPath)
 	ts.NotNil(loc, "ftpfs.NewLocation(%s) should assign all but first name component to key", locPath)
 }
 
@@ -85,21 +84,21 @@ func (ts *fileSystemTestSuite) TestNewLocation_Error() {
 	// test nil pointer
 	var nilftpfs *FileSystem
 	_, err := nilftpfs.NewLocation("somehost.com", "/path/to/")
-	ts.EqualError(err, "non-nil ftp.FileSystem pointer is required", "errors returned by NewLocation")
+	ts.Require().ErrorIs(err, errFileSystemRequired, "errors returned by NewLocation")
 
 	// test validation error
 	file, err := ts.ftpfs.NewLocation("host.com", "relative/path/to/")
-	ts.EqualError(err, utils.ErrBadAbsLocationPath, "errors returned by NewLocation")
+	ts.Require().ErrorIs(err, utils.ErrBadAbsLocationPath, "errors returned by NewLocation")
 	ts.Nil(file, "NewFile shouldn't return a file")
 
 	locPath := ""
 	file, err = ts.ftpfs.NewLocation("host.com", locPath)
-	ts.EqualError(err, "non-empty string for authority and path is required", "NewLocation(%s)", locPath)
+	ts.Require().ErrorIs(err, errAuthorityAndPathRequired, "NewLocation(%s)", locPath)
 	ts.Nil(file, "NewLocation(%s) shouldn't return a file", locPath)
 
 	locPath = "/path/"
 	file, err = ts.ftpfs.NewLocation("", locPath)
-	ts.EqualError(err, "non-empty string for authority and path is required", "NewLocation(%s)", locPath)
+	ts.Require().ErrorIs(err, errAuthorityAndPathRequired, "NewLocation(%s)", locPath)
 	ts.Nil(file, "NewLocation(%s) shouldn't return a file", locPath)
 }
 
@@ -128,8 +127,8 @@ func (ts *fileSystemTestSuite) TestWithOptions() {
 
 func (ts *fileSystemTestSuite) TestClient() {
 	// client already set
-	client, err := ts.ftpfs.Client(context.Background(), authority.Authority{})
-	ts.NoError(err, "no error")
+	client, err := ts.ftpfs.Client(ts.T().Context(), authority.Authority{})
+	ts.Require().NoError(err, "no error")
 	ts.Equal(ts.ftpfs.ftpclient, client, "client was already set")
 }
 

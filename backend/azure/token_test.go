@@ -1,7 +1,6 @@
 package azure
 
 import (
-	"os"
 	"testing"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
@@ -55,9 +54,9 @@ func TestDefaultTokenCredentialFactory(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.NoError(t, os.Setenv("AZURE_TENANT_ID", tt.envTenantID))
-			assert.NoError(t, os.Setenv("AZURE_CLIENT_ID", tt.envClientID))
-			assert.NoError(t, os.Setenv("AZURE_CLIENT_SECRET", tt.envClientSecret))
+			t.Setenv("AZURE_TENANT_ID", tt.envTenantID)
+			t.Setenv("AZURE_CLIENT_ID", tt.envClientID)
+			t.Setenv("AZURE_CLIENT_SECRET", tt.envClientSecret)
 			cred, err := DefaultTokenCredentialFactory(tt.tenantID, tt.clientID, tt.clientSecret)
 			if tt.expectError {
 				require.Error(t, err)
@@ -66,11 +65,9 @@ func TestDefaultTokenCredentialFactory(t *testing.T) {
 				assert.NotNil(t, cred)
 				switch tt.name {
 				case "ClientSecretCredential":
-					_, ok := cred.(*azidentity.ClientSecretCredential)
-					assert.True(t, ok, "Expected ClientSecretCredential")
+					assert.IsType(t, (*azidentity.ClientSecretCredential)(nil), cred, "Expected ClientSecretCredential")
 				case "EnvironmentCredential":
-					_, ok := cred.(*azidentity.EnvironmentCredential)
-					assert.True(t, ok, "Expected EnvironmentCredential")
+					assert.IsType(t, (*azidentity.EnvironmentCredential)(nil), cred, "Expected EnvironmentCredential")
 				}
 			}
 		})

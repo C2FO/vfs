@@ -1,19 +1,57 @@
 name: golangci-lint
 on:
   pull_request:
+    branches:
+      - main
+      - v6
+
+permissions:
+  # Required: allow read access to the content for analysis.
+  contents: read
+  # Optional: allow read access to pull request. Use with `only-new-issues` option.
+  pull-requests: read
+  # Optional: allow write access to checks to allow the action to annotate code in the PR.
+  checks: write
+
 jobs:
-  golangci:
-    name: lint
+  detect-modules:
+    name: detect-modules
     runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.set-modules.outputs.modules }}
     steps:
-      - uses: actions/setup-go@v5
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: '^1.24.0'
-          cache: false
-      - uses: actions/checkout@v4
+          fetch-depth: 0
+      - id: set-modules
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
+        run: |
+          modules=$(.github/scripts/affected-modules.sh "$BASE_REF")
+          echo "Modules to lint:"
+          echo "$modules" | jq -r '.[]'
+          echo "modules=$modules" >> $GITHUB_OUTPUT
+
+  golangci:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    needs: detect-modules
+    # An empty matrix is a workflow error, so skip the job when no module is affected.
+    if: needs.detect-modules.outputs.modules != '[]'
+    strategy:
+      matrix:
+        module: ${{ fromJSON(needs.detect-modules.outputs.modules) }}
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26'
+          check-latest: true
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: golangci-lint
-        # the action below uses golangci/golangci-lint-action@v7.0.0
-        uses: golangci/golangci-lint-action@1481404843c368bc19ca9406f87d6e0fc97bdcfd
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # Optional: version of golangci-lint to use in form of v1.2 or v1.2.3 or `latest` to use the latest version
           version: latest
@@ -22,16 +60,36 @@ jobs:
           # working-directory: somedir
 
           # Optional: golangci-lint command line arguments.
-          args: --config=.golangci.yml
+          args: --config=${{ github.workspace }}/.golangci.yml --timeout=10m --build-tags=vfsintegration
 
           # Optional: show only new issues if it's a pull request. The default value is `false`.
           only-new-issues: true
 
           # Optional: if set to true then the action will use pre-installed Go.
           # skip-go-installation: true
+          working-directory: ${{ matrix.module }}
 
-          # Optional: if set to true then the action don't cache or restore ~/go/pkg.
-          # skip-pkg-cache: true
-
-          # Optional: if set to true then the action don't cache or restore ~/.cache/go-build.
-          # skip-build-cache: true
+  # Single required-status-check gate for the whole lint matrix. The matrix above
+  # fans out into a dynamic, ever-changing set of per-module checks that can't
+  # reasonably be enumerated in branch protection, so branch protection/rulesets
+  # should require only this job instead of every generated "golangci-lint (...)" check.
+  golangci-required:
+    name: golangci-lint (required)
+    needs: [detect-modules, golangci]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify lint matrix succeeded
+        run: |
+          result="${{ needs.golangci.result }}"
+          echo "Module discovery result: ${{ needs.detect-modules.result }}"
+          echo "Lint matrix result: $result"
+          if [ "${{ needs.detect-modules.result }}" != "success" ]; then
+            echo "Module discovery did not succeed."
+            exit 1
+          fi
+          # "skipped" means no module was affected by the change (see affected-modules.sh).
+          if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+            echo "One or more jobs in the lint matrix did not succeed."
+            exit 1
+          fi

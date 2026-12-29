@@ -37,13 +37,13 @@ func (o *osFileSystemTest) TestNewFile() {
 
 	// failure on validation
 	file, err := fs.NewFile("", "invalid/file")
-	o.EqualError(err, utils.ErrBadAbsFilePath, "error expected for invalid file")
+	o.Require().ErrorIs(err, utils.ErrBadAbsFilePath, "error expected for invalid file")
 	o.Nil(file, "file should be nil on err")
 
 	// success
 	file, err = fs.NewFile("", "/valid/file")
-	o.NoError(err, "no error expected for valid file")
-	o.IsType(&File{}, file)
+	o.Require().NoError(err, "no error expected for valid file")
+	o.IsType((*File)(nil), file)
 }
 
 func (o *osFileSystemTest) TestNewLocation() {
@@ -51,17 +51,17 @@ func (o *osFileSystemTest) TestNewLocation() {
 
 	// failure on validation
 	loc, err := fs.NewLocation("", "/invalid/location")
-	o.EqualError(err, utils.ErrBadAbsLocationPath, "error expected for invalid file")
+	o.Require().ErrorIs(err, utils.ErrBadAbsLocationPath, "error expected for invalid file")
 	o.Nil(loc, "file should be nil on err")
 
 	loc, err = fs.NewLocation("", "invalid/location/")
-	o.EqualError(err, utils.ErrBadAbsLocationPath, "error expected for invalid file")
+	o.Require().ErrorIs(err, utils.ErrBadAbsLocationPath, "error expected for invalid file")
 	o.Nil(loc, "file should be nil on err")
 
 	// success
 	loc, err = fs.NewLocation("", "/valid/location/")
-	o.NoError(err, "no error expected for valid file")
-	o.IsType(&Location{}, loc)
+	o.Require().NoError(err, "no error expected for valid file")
+	o.IsType((*Location)(nil), loc)
 }
 
 func (o *osFileSystemTest) TestLocation() {
@@ -71,7 +71,22 @@ func (o *osFileSystemTest) TestLocation() {
 
 func (o *osFileSystemTest) TestNewFileSystem() {
 	fs := NewFileSystem()
-	o.IsType(&FileSystem{}, fs)
+	o.IsType((*FileSystem)(nil), fs)
+}
+
+func (o *osFileSystemTest) TestWithTempDirOption() {
+	opt := WithTempDir{TempDir: "/custom/temp"}
+
+	o.Equal("WithTempDir", opt.NewFileSystemOptionName())
+
+	fs := &FileSystem{}
+	opt.Apply(fs)
+	o.Equal("/custom/temp", fs.tempDir)
+}
+
+func (o *osFileSystemTest) TestNewFileSystemWithTempDir() {
+	fs := NewFileSystem(WithTempDir{TempDir: "/my/temp"})
+	o.Equal("/my/temp", fs.tempDir)
 }
 
 func TestOSFileSystem(t *testing.T) {

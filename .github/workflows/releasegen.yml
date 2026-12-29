@@ -1,0 +1,65 @@
+name: Release by Changelog
+
+on:
+  push:
+    branches:
+      - main
+      - v6
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch to create a release from'
+        required: true
+        default: 'main'
+      version:
+        description: 'Specify the semantic version for the release (vX.Y.Z)'
+        required: true
+      reason:
+        description: 'Reason for the manual release'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: ReleaseGen
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Generate GitHub App token
+        id: generate-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.RELEASEGEN_APP_ID }}
+          private-key: ${{ secrets.RELEASEGEN_APP_PRIVATE_KEY }}
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.branch || github.ref_name }}
+          fetch-depth: 0
+          token: ${{ steps.generate-token.outputs.token }}
+
+      - name: Run ReleaseGen
+        # custom_change_types now live in .releasegen.yaml so the validate
+        # and release workflows share one source of truth. Per-run values
+        # stay in env below.
+        env:
+          GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_REF_NAME: ${{ github.event.inputs.branch || github.ref_name }}
+          MANUAL_VERSION: ${{ github.event.inputs.version || '' }}
+          REASON: ${{ github.event.inputs.reason || '' }}
+        run: |
+          docker run --rm \
+            -e GITHUB_TOKEN \
+            -e GITHUB_REPOSITORY \
+            -e GITHUB_ACTOR \
+            -e GITHUB_REF_NAME \
+            -e MANUAL_VERSION \
+            -e REASON \
+            -v "$(pwd):/workspace" \
+            ghcr.io/c2fo/releasegen:v1 \
+            --repo-root /workspace

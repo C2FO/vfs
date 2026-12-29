@@ -5,34 +5,98 @@ on:
     branches:
       - main
       - v6
+  # PRs only test affected modules; a manual run tests every module.
+  workflow_dispatch:
+
+# Concurrency Setting
+concurrency:
+  # Cancel any previous runs of this workflow as long as its not main
+  # to free up runners
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 jobs:
+  get_modules:
+    name: Get Modules
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.modules.outputs.modules }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Find modules to test
+        id: modules
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
+        run: |
+          modules=$(.github/scripts/affected-modules.sh "$BASE_REF")
+          echo "Modules to test:"
+          echo "$modules" | jq -r ".[]"
+          echo "modules=$modules" >> $GITHUB_OUTPUT
+
   test:
+    needs: get_modules
+    # An empty matrix is a workflow error, so skip the job when no module is affected.
+    if: needs.get_modules.outputs.modules != '[]'
     strategy:
       fail-fast: false
       matrix:
-        go-version: [1.23, 1.24]
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        go-version: [ 1.26, 1.27 ]
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+        module: ${{ fromJson(needs.get_modules.outputs.modules) }}
     runs-on: ${{ matrix.os }}
+    name: Test ${{ matrix.module }} (Go ${{ matrix.go-version }}, ${{ matrix.os }})
     steps:
       - name: Install Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ matrix.go-version }}
+          check-latest: true
           cache: false
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set TMPDIR for Windows
         if: matrix.os == 'windows-latest'
+        shell: pwsh
         run: |
-          echo "TEMP=C:\Temp" >> $GITHUB_ENV
-          echo "TMP=C:\Temp" >> $GITHUB_ENV
-        shell: cmd
+          New-Item -ItemType Directory -Force -Path C:\Temp | Out-Null
+          "TEMP=C:\Temp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TMP=C:\Temp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Run Tests
-        env:
-          TEMP: ${{ env.TEMP || '' }}
-          TMP: ${{ env.TMP || '' }}
+        working-directory: ${{ matrix.module }}
         run: |
+          echo "Testing module: ${{ matrix.module }}"
           echo "Temporary directory: $TMPDIR"
-          go test ./...
+          go test -race ./...
+
+  # Single required-status-check gate for the whole test matrix. The matrix above
+  # fans out into a dynamic, ever-changing set of per-module/version/OS checks that
+  # can't reasonably be enumerated in branch protection, so branch protection/rulesets
+  # should require only this job instead of every generated "Test ..." check.
+  test-required:
+    name: Test (required)
+    needs: [get_modules, test]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Verify test matrix succeeded
+        run: |
+          result="${{ needs.test.result }}"
+          echo "Module discovery result: ${{ needs.get_modules.result }}"
+          echo "Test matrix result: $result"
+          if [ "${{ needs.get_modules.result }}" != "success" ]; then
+            echo "Module discovery did not succeed."
+            exit 1
+          fi
+          # "skipped" means no module was affected by the change (see affected-modules.sh).
+          if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+            echo "One or more jobs in the test matrix did not succeed."
+            exit 1
+          fi

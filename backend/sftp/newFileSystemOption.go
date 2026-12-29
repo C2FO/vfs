@@ -35,9 +35,9 @@ func (ct *clientOpt) NewFileSystemOptionName() string {
 //
 // WithOptions is used to specify options for the filesystem.
 // The options are used to configure the filesystem.
-func WithOptions(options Options) options.NewFileSystemOption[FileSystem] {
+func WithOptions(opts Options) options.NewFileSystemOption[FileSystem] {
 	return &optionsOpt{
-		options: options,
+		options: opts,
 	}
 }
 
@@ -53,4 +53,24 @@ func (o *optionsOpt) Apply(fs *FileSystem) {
 // NewFileSystemOptionName returns the name of the option
 func (o *optionsOpt) NewFileSystemOptionName() string {
 	return optionNameOptions
+}
+
+// WithConnectTimeout returns a NewFileSystemOption that sets the timeout for both
+// TCP connection AND SSH authentication in seconds. Default is 30 seconds.
+//
+// This is critical for preventing indefinite hangs when:
+// - Connecting to unresponsive servers
+// - Authentication fails but server doesn't respond
+// - Network issues cause connection delays
+//
+// The timeout covers the complete connection process:
+//  1. TCP connection establishment
+//  2. SSH protocol handshake
+//  3. Authentication (password, key, etc.)
+//
+// Example:
+//
+//	fs := sftp.NewFileSystem(sftp.WithConnectTimeout(10)) // 10 second timeout
+func WithConnectTimeout(seconds int) options.NewFileSystemOption[FileSystem] {
+	return WithOptions(Options{ConnectTimeout: seconds})
 }

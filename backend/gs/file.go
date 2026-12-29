@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -41,6 +42,13 @@ type File struct {
 	gcsWriter      io.WriteCloser
 	cancelFunc     context.CancelFunc
 	writeCalled    bool
+
+	// streaming is true once a write began without a local temp file; Seek and Read are rejected until Close.
+	streaming bool
+	// ephemeralStream is set by internal copy helpers to stream a single sequential write without a temp file.
+	ephemeralStream bool
+	// writeErr latches a local write buffer failure; the upload was aborted and Close reports it without committing.
+	writeErr error
 }
 
 // Close commits any writes, either from the GCS writer stream or from a tempfile (in the case where Seek or Read are
@@ -48,14 +56,25 @@ type File struct {
 func (f *File) Close() error {
 	defer func() {
 		// reset state
+		if f.cancelFunc != nil {
+			f.cancelFunc()
+			f.cancelFunc = nil
+		}
 		f.reader = nil
-		f.cancelFunc = nil
 		f.gcsWriter = nil
 		f.cursorPos = 0
 		f.seekCalled = false
 		f.readCalled = false
 		f.writeCalled = false
+		f.streaming = false
+		f.ephemeralStream = false
+		f.writeErr = nil
 	}()
+
+	// a failed local write already aborted the upload and removed the temp file; never commit a partial object
+	if f.writeErr != nil {
+		return utils.WrapCloseError(f.writeErr)
+	}
 
 	// cleanup reader (unless reader is also the writer tempfile)
 	if f.reader != nil && !f.writeCalled {
@@ -69,12 +88,12 @@ func (f *File) Close() error {
 	if f.gcsWriter != nil {
 		// close gcsWriter
 		if err := f.gcsWriter.Close(); err != nil {
-			return utils.WrapCloseError(err)
+			return utils.WrapCloseError(f.cleanupTempFileOnErr(err))
 		}
 	} else if f.tempFileWriter != nil { // gcsWriter is nil but tempFileWriter is not nil (seek after write, write after seek)
 		// write tempFileWriter to gcs
 		if err := f.tempToGCS(); err != nil {
-			return utils.WrapCloseError(err)
+			return utils.WrapCloseError(f.cleanupTempFileOnErr(err))
 		}
 	}
 
@@ -102,7 +121,7 @@ func (f *File) tempToGCS() error {
 		return err
 	}
 
-	w := handle.NewWriter(f.Location().FileSystem().(*FileSystem).ctx)
+	w := handle.NewWriter(f.location.fileSystem.ctx)
 	defer func() { _ = w.Close() }()
 
 	for _, o := range f.opts {
@@ -128,20 +147,22 @@ func (f *File) tempToGCS() error {
 
 func (f *File) cleanupTempFile() error {
 	if f.tempFileWriter != nil {
-		err := f.tempFileWriter.Close()
-		if err != nil {
-			return err
-		}
-
-		err = os.Remove(f.tempFileWriter.Name())
-		if err != nil {
-			return err
-		}
-
+		name := f.tempFileWriter.Name()
+		closeErr := f.tempFileWriter.Close()
+		removeErr := os.Remove(name)
 		f.tempFileWriter = nil
+
+		return errors.Join(closeErr, removeErr)
 	}
 
 	return nil
+}
+
+func (f *File) cleanupTempFileOnErr(origErr error) error {
+	if cleanupErr := f.cleanupTempFile(); cleanupErr != nil {
+		return errors.Join(origErr, cleanupErr)
+	}
+	return origErr
 }
 
 // Read implements the standard for io.Reader.
@@ -153,6 +174,11 @@ func (f *File) Read(p []byte) (n int, err error) {
 	}
 
 	read, err := r.Read(p)
+	// advance the cursor for every byte returned, including bytes returned together with an error
+	// (io.Reader may return n > 0 along with io.EOF)
+	f.cursorPos += int64(read)
+	f.readCalled = true
+
 	if err != nil {
 		// if we got io.EOF, we'll return the read and the EOF error
 		// because io.Copy looks for EOF to determine if it's done
@@ -163,13 +189,16 @@ func (f *File) Read(p []byte) (n int, err error) {
 		return read, utils.WrapReadError(err)
 	}
 
-	f.cursorPos += int64(read)
-	f.readCalled = true
-
 	return read, nil
 }
 
 func (f *File) getReader() (io.ReadCloser, error) {
+	if f.writeErr != nil {
+		return nil, f.writeErr
+	}
+	if f.streaming {
+		return nil, vfs.ErrWriteBufferDisabled
+	}
 	if f.reader == nil {
 		if f.writeCalled && f.tempFileWriter != nil {
 			// we've edited or truncated the file, so we need to read from the temp file which should already be at the
@@ -183,7 +212,7 @@ func (f *File) getReader() (io.ReadCloser, error) {
 			}
 
 			// get range reader (from current cursor position to end of file)
-			reader, err := h.NewRangeReader(f.Location().FileSystem().(*FileSystem).ctx, f.cursorPos, -1)
+			reader, err := h.NewRangeReader(f.location.fileSystem.ctx, f.cursorPos, -1)
 			if err != nil {
 				return nil, err
 			}
@@ -197,6 +226,14 @@ func (f *File) getReader() (io.ReadCloser, error) {
 
 // Seek implements the standard for io.Seeker.
 func (f *File) Seek(offset int64, whence int) (int64, error) {
+	if f.writeErr != nil {
+		return 0, utils.WrapSeekError(f.writeErr)
+	}
+	// without a local buffer the written bytes cannot be revisited; reject before touching the active upload
+	if f.streaming {
+		return 0, utils.WrapSeekError(vfs.ErrWriteBufferDisabled)
+	}
+
 	// get length of file
 	var length uint64
 	if f.writeCalled {
@@ -249,7 +286,7 @@ func (f *File) Seek(offset int64, whence int) (int64, error) {
 	return f.cursorPos, nil
 }
 
-// Write implements the standard for io.Writer.  Note that writes are not committed to GCS until CLose() is called.
+// Write implements the standard for io.Writer.  Note that writes are not committed to GCS until Close() is called.
 func (f *File) Write(data []byte) (int, error) {
 	// Here, we initialize both a tempFileWriter and a gcsWriter if they haven't been initialized yet.
 	// Then write to both the local tempFileWriter and the gcsWriter stream.  We do this on the unlikely chance
@@ -260,16 +297,32 @@ func (f *File) Write(data []byte) (int, error) {
 	// This is a rare case, but is meant to emulate the behavior of a standard POSIX file system.
 	// We might consider placing each write in a goroutine with a WaitGroup if this becomes a performance issue.
 
+	if f.writeErr != nil {
+		return 0, utils.WrapWriteError(f.writeErr)
+	}
+
 	// check/initialize for writer
 	err := f.initWriters()
 	if err != nil {
 		return 0, utils.WrapWriteError(err)
 	}
 
+	// streaming: write only to gcs, no local temp file
+	if f.tempFileWriter == nil {
+		written, err := f.gcsWriter.Write(data)
+		f.cursorPos += int64(written)
+		if err != nil {
+			return written, utils.WrapWriteError(err)
+		}
+		f.writeCalled = true
+
+		return written, nil
+	}
+
 	// write to tempfile
 	written, err := f.tempFileWriter.Write(data)
 	if err != nil {
-		return 0, utils.WrapWriteError(err)
+		return 0, utils.WrapWriteError(f.abortWrite(errLocalWriteBuffer(err)))
 	}
 
 	// write to gcs
@@ -293,57 +346,119 @@ func (f *File) Write(data []byte) (int, error) {
 	return written, nil
 }
 
+// abortWrite tears down an in-flight write after a local write buffer failure: it cancels the upload so no partial
+// object is committed, removes the temp file, and latches err so later Writes and Close report it.
+func (f *File) abortWrite(err error) error {
+	if f.cancelFunc != nil {
+		f.cancelFunc()
+		f.cancelFunc = nil
+	}
+	// Do not Close the writer: even with a canceled context, Close can still commit the object. Canceling the
+	// context alone makes the writer abandon the upload.
+	f.gcsWriter = nil
+	if r, ok := f.reader.(*os.File); ok && r == f.tempFileWriter {
+		f.reader = nil
+	}
+	// Close returns early once writeErr is latched, so release any network reader here
+	if f.reader != nil {
+		if closeErr := f.reader.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+		f.reader = nil
+	}
+	if cleanupErr := f.cleanupTempFile(); cleanupErr != nil {
+		err = errors.Join(err, cleanupErr)
+	}
+	f.writeErr = err
+
+	return err
+}
+
+// selectWriteMode switches the file to streaming before its first write when write buffering is off.
+func (f *File) selectWriteMode() error {
+	if f.tempFileWriter != nil || f.streaming || f.useWriteBuffer() {
+		return nil
+	}
+	// streaming can't revisit written bytes, and editing an existing object needs the local copy
+	if f.seekCalled || f.readCalled {
+		return vfs.ErrWriteBufferDisabled
+	}
+	f.streaming = true
+
+	return nil
+}
+
+// startGCSWriter creates the cancelable GCS writer that streams to the object.
+func (f *File) startGCSWriter() error {
+	// get object handle
+	handle, err := f.getObjectHandle()
+	if err != nil {
+		return err
+	}
+
+	// setup cancelable context
+	ctx, cancel := context.WithCancel(f.location.fileSystem.ctx)
+
+	// get gcsWriter
+	w := handle.NewWriter(ctx)
+	if w == nil {
+		cancel()
+		return errors.New("failed to create GCS writer")
+	}
+
+	for _, o := range f.opts {
+		switch o := o.(type) {
+		case *newfile.ContentType:
+			w.ContentType = *(*string)(o)
+		default:
+		}
+	}
+
+	f.cancelFunc = cancel
+	f.gcsWriter = w
+
+	return nil
+}
+
 func (f *File) initWriters() error {
-	if f.tempFileWriter == nil {
+	if err := f.selectWriteMode(); err != nil {
+		return err
+	}
+
+	if f.tempFileWriter == nil && !f.streaming {
 		// Create temp file
 		tmpFile, err := os.CreateTemp("", fmt.Sprintf("vfs_gcs_%s.%d", f.Name(), time.Now().UnixNano()))
 		if err != nil {
-			return err
+			// latch the failure so Close reports it instead of silently succeeding
+			return f.abortWrite(errLocalWriteBuffer(err))
 		}
 		f.tempFileWriter = tmpFile
-		if f.cursorPos != 0 {
-			// if file exists(because cursor position is non-zero), we need to copy the existing gcsWriter file to temp
-			err := f.copyToLocalTempReader(tmpFile)
-			if err != nil {
-				return err
+
+		// If Seek or Read was called before this first Write, any subsequent write should edit the
+		// existing object rather than replace it, so download the existing object into the temp file
+		// first, then reposition to the current cursor. If Write is called first (no prior Seek/Read),
+		// we always overwrite, so there's nothing to copy in.
+		//
+		// This must not be gated on f.cursorPos != 0: Seek(0, io.SeekStart) on an existing object also
+		// needs the copy-in step so the untouched remainder of the object survives the write; only the
+		// *decision* to copy depends on seekCalled/readCalled, not the resulting offset.
+		if f.seekCalled || f.readCalled {
+			if err := f.copyToLocalTempReader(tmpFile); err != nil {
+				return f.cleanupTempFileOnErr(err)
 			}
 
 			// seek to cursorPos
 			if _, err := f.tempFileWriter.Seek(f.cursorPos, 0); err != nil {
-				return err
+				return f.cleanupTempFileOnErr(err)
 			}
 		}
 	}
 
 	// if we haven't seeked yet, we need to get the gcsWriter
-	if f.gcsWriter == nil {
-		if !f.seekCalled && !f.readCalled {
-			// setup cancelable context
-			ctx, cancel := context.WithCancel(f.Location().FileSystem().(*FileSystem).ctx)
-			f.cancelFunc = cancel
-
-			// get object handle
-			handle, err := f.getObjectHandle()
-			if err != nil {
-				return err
-			}
-
-			// get gcsWriter
-			w := handle.NewWriter(ctx)
-			if w == nil {
-				return errors.New("failed to create GCS writer")
-			}
-
-			for _, o := range f.opts {
-				switch o := o.(type) {
-				case *newfile.ContentType:
-					w.ContentType = *(*string)(o)
-				default:
-				}
-			}
-
-			// set gcsWriter
-			f.gcsWriter = w
+	if f.gcsWriter == nil && !f.seekCalled && !f.readCalled {
+		if err := f.startGCSWriter(); err != nil {
+			f.streaming = false
+			return f.cleanupTempFileOnErr(err)
 		}
 	}
 
@@ -420,22 +535,24 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 
 	// do native copy if same location/auth
 	if tf, ok := file.(*File); ok {
-		// If the target file has no newfile options, use the source file's options (used if not same auth)
-		if len(f.opts) == 0 {
-			tf.opts = f.opts
+		if f.isSameAuth(&tf.location.fileSystem.options) {
+			return f.copyWithinGCSToFile(tf)
 		}
 
-		if f.isSameAuth(&f.Location().FileSystem().(*FileSystem).options) {
-			return f.copyWithinGCSToFile(tf)
+		// Cross-auth copy streams through TouchCopyBuffered: if the target has no ContentType option of its own,
+		// inherit any ContentType from the source for the duration of this copy without mutating tf.opts permanently
+		// or copying non-metadata options such as WithWriteBuffer/WithStreamingWrite.
+		if contentTypeOption(tf.opts) == nil {
+			if ct := contentTypeOption(f.opts); ct != nil {
+				origOpts := tf.opts
+				tf.opts = append(slices.Clone(tf.opts), ct)
+				defer func() { tf.opts = origOpts }()
+			}
 		}
 	}
 
 	// Otherwise, use TouchCopyBuffered using io.CopyBuffer
-	fileBufferSize := 0
-
-	if f.Location().FileSystem().(*FileSystem).options.FileBufferSize > 0 {
-		fileBufferSize = f.Location().FileSystem().(*FileSystem).options.FileBufferSize
-	}
+	fileBufferSize := max(f.location.fileSystem.options.FileBufferSize, 0)
 
 	if err := utils.TouchCopyBuffered(file, f, fileBufferSize); err != nil {
 		return utils.WrapCopyToFileError(err)
@@ -457,8 +574,10 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
 	}
-	delErr := f.Delete()
-	return newFile, utils.WrapMoveToLocationError(delErr)
+	if delErr := f.Delete(); delErr != nil {
+		return newFile, utils.WrapMoveToLocationError(delErr)
+	}
+	return newFile, nil
 }
 
 // MoveToFile puts the contents of File into the target vfs.File passed in using File.CopyToFile.
@@ -483,7 +602,7 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	var allVersions bool
 	for _, o := range opts {
 		switch o.(type) {
-		case delete.AllVersions, delete.DeleteAllVersions:
+		case delete.AllVersions, delete.DeleteAllVersions: //nolint:staticcheck // TODO: remove when delete.DeleteAllVersions is removed
 			allVersions = true
 		default:
 		}
@@ -493,7 +612,7 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	if err != nil {
 		return utils.WrapDeleteError(err)
 	}
-	err = handle.Delete(f.Location().FileSystem().(*FileSystem).ctx)
+	err = handle.Delete(f.location.fileSystem.ctx)
 	if err != nil {
 		return utils.WrapDeleteError(err)
 	}
@@ -504,7 +623,7 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 			return utils.WrapDeleteError(err)
 		}
 		for _, handle := range handles {
-			err := handle.Delete(f.Location().FileSystem().(*FileSystem).ctx)
+			err := handle.Delete(f.location.fileSystem.ctx)
 			if err != nil {
 				return utils.WrapDeleteError(err)
 			}
@@ -557,15 +676,16 @@ func (f *File) updateLastModifiedByAttrUpdate() error {
 	oldMetaData := objAttrs.Metadata
 
 	// setup dummy metadata tag and update object with it
-	var updateAttrs storage.ObjectAttrsToUpdate
-	updateAttrs.Metadata = map[string]string{"updateMe": "true"}
+	updateAttrs := storage.ObjectAttrsToUpdate{
+		Metadata: map[string]string{"updateMe": "true"},
+	}
 
 	obj, err := f.getObjectHandle()
 	if err != nil {
 		return err
 	}
 
-	cctx, cancel := context.WithCancel(f.Location().FileSystem().(*FileSystem).ctx)
+	cctx, cancel := context.WithCancel(f.location.fileSystem.ctx)
 	defer cancel()
 
 	_, err = obj.Update(cctx, updateAttrs)
@@ -584,11 +704,11 @@ func (f *File) updateLastModifiedByAttrUpdate() error {
 }
 
 func (f *File) isBucketVersioningEnabled() (bool, error) {
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.Client()
 	if err != nil {
 		return false, err
 	}
-	cctx, cancel := context.WithCancel(f.Location().FileSystem().(*FileSystem).ctx)
+	cctx, cancel := context.WithCancel(f.location.fileSystem.ctx)
 	defer cancel()
 	attrs, err := client.Bucket(f.Location().Authority().String()).Attrs(cctx)
 	if err != nil {
@@ -604,7 +724,7 @@ func (f *File) createEmptyFile() error {
 	}
 
 	// write zero length file.
-	ctx, cancel := context.WithCancel(f.Location().FileSystem().(*FileSystem).ctx)
+	ctx, cancel := context.WithCancel(f.location.fileSystem.ctx)
 	defer cancel()
 
 	w := handle.NewWriter(ctx)
@@ -627,11 +747,15 @@ func (f *File) createEmptyFile() error {
 }
 
 func (f *File) isSameAuth(opts *Options) bool {
-	fOptions := f.Location().FileSystem().(*FileSystem).options
+	fOptions := f.location.fileSystem.options
 
 	// If options are nil on both sides, assume Google's default context is used in both cases.
 	if opts == nil && reflect.DeepEqual(fOptions, Options{}) {
 		return true
+	}
+
+	if opts != nil && (opts.ImpersonateServiceAccount != "" || fOptions.ImpersonateServiceAccount != "") {
+		return opts.ImpersonateServiceAccount == fOptions.ImpersonateServiceAccount && opts.CredentialFile == fOptions.CredentialFile
 	}
 
 	if opts != nil && opts.CredentialFile != "" && opts.CredentialFile == fOptions.CredentialFile {
@@ -675,7 +799,7 @@ func (f *File) Name() string {
 
 // URI returns a full GCS URI string of the file.
 func (f *File) URI() string {
-	return utils.GetFileURI(vfs.File(f))
+	return utils.GetFileURI(f)
 }
 
 func (f *File) copyToLocalTempReader(tmpFile *os.File) error {
@@ -684,7 +808,7 @@ func (f *File) copyToLocalTempReader(tmpFile *os.File) error {
 		return err
 	}
 
-	outputReader, err := handle.NewReader(f.Location().FileSystem().(*FileSystem).ctx)
+	outputReader, err := handle.NewReader(f.location.fileSystem.ctx)
 	if err != nil {
 		return err
 	}
@@ -711,24 +835,24 @@ func (f *File) copyToLocalTempReader(tmpFile *os.File) error {
 
 // getObjectHandle returns cached Object struct for file
 func (f *File) getObjectHandle() (ObjectHandleCopier, error) {
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.Client()
 	if err != nil {
 		return nil, err
 	}
 
 	handler := client.Bucket(f.Location().Authority().String()).Object(utils.RemoveLeadingSlash(f.key))
-	return &RetryObjectHandler{Retry: f.Location().FileSystem().(*FileSystem).retryer, handler: handler}, nil
+	return &RetryObjectHandler{Retry: f.location.fileSystem.retryer, handler: handler}, nil
 }
 
 // getObjectGenerationHandles returns Object generation structs for file
 func (f *File) getObjectGenerationHandles() ([]*storage.ObjectHandle, error) {
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.Client()
 	var handles []*storage.ObjectHandle
 	if err != nil {
 		return nil, err
 	}
 	it := client.Bucket(f.Location().Authority().String()).
-		Objects(f.Location().FileSystem().(*FileSystem).ctx, &storage.Query{Versions: true, Prefix: utils.RemoveLeadingSlash(f.key)})
+		Objects(f.location.fileSystem.ctx, &storage.Query{Versions: true, Prefix: utils.RemoveLeadingSlash(f.key)})
 
 	for {
 		attrs, err := it.Next()
@@ -750,7 +874,17 @@ func (f *File) getObjectAttrs() (*storage.ObjectAttrs, error) {
 	if err != nil {
 		return nil, err
 	}
-	return handle.Attrs(f.Location().FileSystem().(*FileSystem).ctx)
+	return handle.Attrs(f.location.fileSystem.ctx)
+}
+
+func contentTypeOption(opts []options.NewFileOption) *newfile.ContentType {
+	var ct *newfile.ContentType
+	for _, o := range opts {
+		if c, ok := o.(*newfile.ContentType); ok {
+			ct = c
+		}
+	}
+	return ct
 }
 
 func (f *File) copyWithinGCSToFile(targetFile *File) error {
@@ -768,9 +902,15 @@ func (f *File) copyWithinGCSToFile(targetFile *File) error {
 	if gerr != nil {
 		return gerr
 	}
-	copier.ContentType(attrs.ContentType)
+	contentType := attrs.ContentType
+	if ct := contentTypeOption(targetFile.opts); ct != nil {
+		contentType = string(*ct)
+	} else if ct := contentTypeOption(f.opts); ct != nil {
+		contentType = string(*ct)
+	}
+	copier.ContentType(contentType)
 
 	// Just copy content.
-	_, cerr := copier.Run(f.Location().FileSystem().(*FileSystem).ctx)
+	_, cerr := copier.Run(f.location.fileSystem.ctx)
 	return cerr
 }

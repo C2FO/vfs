@@ -38,15 +38,19 @@ What we needed/wanted was the following(and more):
 
 # Install
 
-Pre 1.17:
-
-	go get -u github.com/c2fo/vfs/v7
-
-Post 1.17:
-
-	go install -u github.com/c2fo/vfs/v7
+	go get github.com/c2fo/vfs/v7
 
 # Upgrading
+
+# Upgrading from v7 to v8
+
+The deprecated Volume() and ChangeDir() methods have been removed from the Location interface and from every backend,
+including the contrib backends. See https://github.com/C2FO/vfs/issues/236.
+
+  - Replace loc.Volume() with loc.Authority().String().
+
+  - Replace loc.ChangeDir(relPath) with loc.NewLocation(relPath). NewLocation returns a new location and leaves the
+    original unchanged, so assign the result.
 
 # Upgrading from v6 to v7
 
@@ -55,10 +59,10 @@ Please review these changes and update your code accordingly to ensure compatibi
 # S3 Backend
 
 The project now uses the [aws-sdk-go-v2] library instead of the deprecated, EOL
-[aws-sdk-go]. This update necessitated a these to the S3 backend:
+[aws-sdk-go]. This update necessitated these changes to the S3 backend:
 
   - The S3 backend's filesystem.Client() function now returns an `s3.Client` which is a subset of AWS's sdk v2 functionality.
-    This change may require updates to your code if you were relying client functionality not directly required by the s3
+    This change may require updates to your code if you were relying on client functionality not directly required by the s3
     vfs backend.
 
   - The `Option.Retry` field is now an `aws.Retryer` instead of a `request.Retry`. Ensure that your Option logic is compatible
@@ -73,7 +77,7 @@ The project now uses the [aws-sdk-go-v2] library instead of the deprecated, EOL
     `https://<storage-account-name>.core.windows.net/<blob-container-name>/path/to/file.txt`.
 
 # GS Backend
-  - The Options.Retry field, with the now deprecated vfs.Retry type, has been moved to gs.FileSystem as the new gs.Retyer
+  - The Options.Retry field, with the now deprecated vfs.Retry type, has been moved to gs.FileSystem as the new gs.Retryer
     type.  It is now set via the gs.NewFileSystem() using functional option gs.WithRetryer.  All previous Retry usage has
     been replaced with gs.WithRetryer.  Update your code to use the new gs.WithRetryer functional option.
 
@@ -83,11 +87,11 @@ Some methods in the Location and FileSystem interfaces have been deprecated beca
 apply to all backends. They will be removed in a future release. Update your code to use the new methods.
 See https://github.com/C2FO/vfs/issues/235.
 
-  - location.Volume() method which returns the authority as a string has been deprecated in favor of the
+  - location.Volume() method which returns the authority as a string has been deprecated (removed in v8) in favor of the
     location.Authority() method which returns an authority.Authority struct. Update your code to use the
     Authority().String() method instead of Volume().
 
-  - location.ChangeDir() method ash been deprecated in favor of the existing location.NewLocation() method. Update
+  - location.ChangeDir() method has been deprecated (removed in v8) in favor of the existing location.NewLocation() method. Update
     your code to use the NewLocation() method instead of ChangeDir().
 
   - vfs.Options struct has been deprecated in favor of using backend-specific structs.
@@ -112,9 +116,10 @@ becomes
 
 # Usage
 
-We provide vfssimple as basic way of initializing file system backends (see each implementation's docs about authentication).
-vfssimple pulls in every c2fo/vfs backend.  If you need to reduce the backend requirements (and app memory footprint) or
-add a third party backend, you'll need to implement your own "factory".  See backend doc for more info.
+We provide vfssimple as a basic way of initializing file system backends (see each implementation's docs about authentication).
+vfssimple pulls in every core c2fo/vfs backend.  If you need to reduce the backend requirements (and app memory footprint) or
+add a community or third-party backend, import only the backends you need and use the backend package's registry.
+See the backend package docs for more info.
 
 You can then use those file systems to initialize locations which you'll be referencing frequently, or initialize files directly
 
@@ -149,21 +154,22 @@ File's io.* interfaces may be used directly:
 	byteCount, err := io.Copy(gsFile, reader)
 	err := gsFile.Close()
 
-# Third-party Backends
+# Community Backends
 
-* none so far
+Community-contributed backends live in separate Go modules under contrib/backend and must be imported explicitly:
+Dropbox (dbx://), Google Drive (gdrive://), OneDrive (onedrive://), and SQL FS (sqlfs://).
+See https://github.com/C2FO/vfs/tree/main/contrib/backend for details and contribution guidelines.
 
 Feel free to send a pull request if you want to add your backend to the list.
 
 # Ideas
+
 See https://github.com/C2FO/vfs/discussions
 
   - Provide better List() functionality with more abstracted filtering and paging (iterator?) Return File structs vs URIs?
   - Add better/any context.Context() support
-  - Standardize errors (sentinel errors?) and utilize error wrapping
-  - Implement (functional options)[https://dave.cheney.net/2014/10/17/functional-options-for-friendly-apis] vs empty interface vfs.Options
 
-Contributing
+# Contributing
 
  1. Fork it (<https://github.com/c2fo/vfs/fork>)
  2. Create your feature branch (`git checkout -b feature/fooBar`)
@@ -173,7 +179,7 @@ Contributing
 
 # License
 
-Distributed under the MIT license. See `http://github.com/c2fo/vfs/License.md for more information.
+Distributed under the MIT license. See https://github.com/C2FO/vfs/blob/main/LICENSE.md for more information.
 
 # Definitions
 

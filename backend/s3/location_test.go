@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"errors"
 	"path"
 	"regexp"
 	"testing"
@@ -24,7 +25,7 @@ type locationTestSuite struct {
 }
 
 func (lt *locationTestSuite) SetupTest() {
-	lt.s3cliMock = &mocks.Client{}
+	lt.s3cliMock = mocks.NewClient(lt.T())
 	lt.fs = &FileSystem{client: lt.s3cliMock}
 }
 
@@ -36,7 +37,7 @@ func (lt *locationTestSuite) TestList() {
 	prefix := "dir1/"
 	delimiter := "/"
 	isTruncated := false
-	lt.s3cliMock.On("ListObjects", matchContext, &s3.ListObjectsInput{
+	lt.s3cliMock.EXPECT().ListObjects(matchContext, &s3.ListObjectsInput{
 		Bucket:    &bucket,
 		Prefix:    &prefix,
 		Delimiter: &delimiter,
@@ -47,14 +48,13 @@ func (lt *locationTestSuite) TestList() {
 	}, nil).Once()
 
 	loc, err := lt.fs.NewLocation(bucket, locPath)
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	fileList, err := loc.List()
-	lt.NoError(err, "Shouldn't return an error when successfully returning list.")
+	lt.Require().NoError(err, "Shouldn't return an error when successfully returning list.")
 	lt.Len(fileList, len(expectedFileList), "Should return the expected number of files.")
 	for _, fileKey := range fileList {
 		lt.Contains(expectedFileList, fileKey, "All returned keys should be in expected file list.")
 	}
-	lt.s3cliMock.AssertExpectations(lt.T())
 }
 
 func (lt *locationTestSuite) TestList_pagedCall() {
@@ -68,7 +68,7 @@ func (lt *locationTestSuite) TestList_pagedCall() {
 	delimiter := "/"
 	isTruncatedTrue := true
 	isTruncatedFalse := false
-	lt.s3cliMock.On("ListObjects", matchContext, &s3.ListObjectsInput{
+	lt.s3cliMock.EXPECT().ListObjects(matchContext, &s3.ListObjectsInput{
 		Bucket:    &bucket,
 		Prefix:    &prefix,
 		Delimiter: &delimiter,
@@ -77,9 +77,9 @@ func (lt *locationTestSuite) TestList_pagedCall() {
 		IsTruncated: &isTruncatedTrue,
 		NextMarker:  &firstCallOutputMarker,
 		Prefix:      &prefix,
-	}, nil)
+	}, nil).Once()
 
-	lt.s3cliMock.On("ListObjects", matchContext, &s3.ListObjectsInput{
+	lt.s3cliMock.EXPECT().ListObjects(matchContext, &s3.ListObjectsInput{
 		Bucket:    &bucket,
 		Prefix:    &prefix,
 		Delimiter: &delimiter,
@@ -88,17 +88,123 @@ func (lt *locationTestSuite) TestList_pagedCall() {
 		Contents:    convertKeysToS3Objects(secondKeyList),
 		IsTruncated: &isTruncatedFalse,
 		Prefix:      &prefix,
-	}, nil)
+	}, nil).Once()
 
 	loc, err := lt.fs.NewLocation(bucket, locPath)
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	fileList, err := loc.List()
-	lt.NoError(err, "Shouldn't return an error when successfully returning list.")
+	lt.Require().NoError(err, "Shouldn't return an error when successfully returning list.")
 	lt.Len(fileList, len(expectedFileList), "Should return the expected number of files.")
 	for _, expectedKey := range expectedFileList {
 		lt.Contains(fileList, expectedKey, "All returned keys should be in expected file list.")
 	}
-	lt.s3cliMock.AssertNumberOfCalls(lt.T(), "ListObjects", 2)
+}
+
+// TestList_nativeListObjectsV2 covers the path where the client implements ListObjectsV2 itself,
+// so no adapter sits between the location and the client. The other list tests inject a Client
+// without ListObjectsV2 and therefore exercise the adapter.
+func (lt *locationTestSuite) TestList_nativeListObjectsV2() {
+	expectedFileList := []string{"file.txt", "file2.txt"}
+	keyListFromAPI := []string{"dir1/file.txt", "dir1/file2.txt"}
+	bucket := "bucket"
+	prefix := "dir1/"
+	delimiter := "/"
+
+	client := newSDKStyleClient(lt.T())
+	client.v2.EXPECT().ListObjectsV2(matchContext, &s3.ListObjectsV2Input{
+		Bucket:    &bucket,
+		Prefix:    &prefix,
+		Delimiter: &delimiter,
+	}).Return(&s3.ListObjectsV2Output{
+		Contents:    convertKeysToS3Objects(keyListFromAPI),
+		IsTruncated: aws.Bool(false),
+		Prefix:      &prefix,
+	}, nil).Once()
+
+	loc, err := (&FileSystem{client: client}).NewLocation(bucket, "/dir1/")
+	lt.Require().NoError(err)
+
+	fileList, err := loc.List()
+	lt.Require().NoError(err, "Shouldn't return an error when successfully returning list.")
+	lt.ElementsMatch(expectedFileList, fileList, "Should return the expected files.")
+}
+
+// TestList_truncatedWithoutToken guards against the pagination loop reissuing an identical request
+// forever when a response claims truncation but gives nothing to resume from.
+func (lt *locationTestSuite) TestList_truncatedWithoutToken() {
+	bucket := "bucket"
+	prefix := "dir1/"
+	delimiter := "/"
+
+	client := newSDKStyleClient(lt.T())
+	client.v2.EXPECT().ListObjectsV2(matchContext, &s3.ListObjectsV2Input{
+		Bucket:    &bucket,
+		Prefix:    &prefix,
+		Delimiter: &delimiter,
+	}).Return(&s3.ListObjectsV2Output{
+		Contents:    convertKeysToS3Objects([]string{"dir1/file.txt"}),
+		IsTruncated: aws.Bool(true),
+	}, nil).Once()
+
+	loc, err := (&FileSystem{client: client}).NewLocation(bucket, "/dir1/")
+	lt.Require().NoError(err)
+
+	fileList, err := loc.List()
+	lt.Require().ErrorIs(err, errTruncatedWithoutToken)
+	lt.Empty(fileList)
+}
+
+// TestList_listObjectsV2Error guards against a lost or altered error when ListObjectsV2 itself
+// fails, whether on the first page or a later one.
+func (lt *locationTestSuite) TestList_listObjectsV2Error() {
+	bucket := "bucket"
+	prefix := "dir1/"
+	delimiter := "/"
+	apiErr := errors.New("some s3 error")
+
+	lt.Run("error on the first page", func() {
+		client := newSDKStyleClient(lt.T())
+		client.v2.EXPECT().ListObjectsV2(matchContext, &s3.ListObjectsV2Input{
+			Bucket:    &bucket,
+			Prefix:    &prefix,
+			Delimiter: &delimiter,
+		}).Return(nil, apiErr).Once()
+
+		loc, err := (&FileSystem{client: client}).NewLocation(bucket, "/dir1/")
+		lt.Require().NoError(err)
+
+		fileList, err := loc.List()
+		lt.Require().ErrorIs(err, apiErr)
+		lt.Empty(fileList)
+	})
+
+	lt.Run("error on a later page", func() {
+		continuationToken := "page-2-token"
+
+		client := newSDKStyleClient(lt.T())
+		client.v2.EXPECT().ListObjectsV2(matchContext, &s3.ListObjectsV2Input{
+			Bucket:    &bucket,
+			Prefix:    &prefix,
+			Delimiter: &delimiter,
+		}).Return(&s3.ListObjectsV2Output{
+			Contents:              convertKeysToS3Objects([]string{"dir1/file.txt"}),
+			IsTruncated:           aws.Bool(true),
+			NextContinuationToken: &continuationToken,
+		}, nil).Once()
+		client.v2.EXPECT().ListObjectsV2(matchContext, &s3.ListObjectsV2Input{
+			Bucket:            &bucket,
+			Prefix:            &prefix,
+			Delimiter:         &delimiter,
+			ContinuationToken: &continuationToken,
+		}).Return(nil, apiErr).Once()
+
+		loc, err := (&FileSystem{client: client}).NewLocation(bucket, "/dir1/")
+		lt.Require().NoError(err)
+
+		fileList, err := loc.List()
+		lt.Require().ErrorIs(err, apiErr)
+		lt.Empty(fileList, "keys gathered from the successful first page must not be returned alongside the error")
+	})
 }
 
 func (lt *locationTestSuite) TestListByPrefix() {
@@ -110,7 +216,7 @@ func (lt *locationTestSuite) TestListByPrefix() {
 	apiCallPrefix := utils.RemoveLeadingSlash(path.Join(locPath, prefix))
 	delimiter := "/"
 	isTruncated := false
-	lt.s3cliMock.On("ListObjects", matchContext, &s3.ListObjectsInput{
+	lt.s3cliMock.EXPECT().ListObjects(matchContext, &s3.ListObjectsInput{
 		Bucket:    &bucket,
 		Prefix:    &apiCallPrefix,
 		Delimiter: &delimiter,
@@ -120,14 +226,13 @@ func (lt *locationTestSuite) TestListByPrefix() {
 		Prefix:      &apiCallPrefix,
 	}, nil).Once()
 	loc, err := lt.fs.NewLocation(bucket, locPath)
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	fileList, err := loc.ListByPrefix(prefix)
-	lt.NoError(err, "Shouldn't return an error when successfully returning list.")
+	lt.Require().NoError(err, "Shouldn't return an error when successfully returning list.")
 	lt.Len(fileList, len(expectedFileList), "Should return expected number of file keys.")
 	for _, fileKey := range fileList {
 		lt.Contains(expectedFileList, fileKey, "All returned keys should be in the expected list.")
 	}
-	lt.s3cliMock.AssertExpectations(lt.T())
 }
 
 func (lt *locationTestSuite) TestListByRegex() {
@@ -138,7 +243,7 @@ func (lt *locationTestSuite) TestListByRegex() {
 	prefix := "blah/"
 	delimiter := "/"
 	isTruncated := false
-	lt.s3cliMock.On("ListObjects", matchContext, &s3.ListObjectsInput{
+	lt.s3cliMock.EXPECT().ListObjects(matchContext, &s3.ListObjectsInput{
 		Bucket:    &bucket,
 		Prefix:    &prefix,
 		Delimiter: &delimiter,
@@ -148,35 +253,34 @@ func (lt *locationTestSuite) TestListByRegex() {
 		Prefix:      &prefix,
 	}, nil).Once()
 	loc, err := lt.fs.NewLocation(bucket, locPath)
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	fileTypeRegex := regexp.MustCompile("txt$")
 
 	fileList, err := loc.ListByRegex(fileTypeRegex)
-	lt.NoError(err, "Shouldn't return an error on successful call to ListByRegex")
+	lt.Require().NoError(err, "Shouldn't return an error on successful call to ListByRegex")
 	lt.Len(fileList, len(expectedFileList), "Should return expected number of file keys.")
 	for _, fileKey := range fileList {
 		lt.Contains(expectedFileList, fileKey, "All returned keys should be in the expected list.")
 	}
-	lt.s3cliMock.AssertExpectations(lt.T())
 }
 
 func (lt *locationTestSuite) TestPath() {
 	loc, err := lt.fs.NewLocation("bucket", "/path/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	lt.Equal("/path/", loc.Path(), "Path() should return the path on location.")
 
 	loc2, err2 := lt.fs.NewLocation("bucket", "/path/../newpath/")
-	lt.NoError(err2)
+	lt.Require().NoError(err2)
 	lt.Equal("/newpath/", loc2.Path(), "Path() should return the path on location.")
 
 	loc3, err3 := lt.fs.NewLocation("bucket", "/path/./to/")
-	lt.NoError(err3)
+	lt.Require().NoError(err3)
 	lt.Equal("/path/to/", loc3.Path(), "Path() should return the path on location.")
 }
 
 func (lt *locationTestSuite) TestNewFile() {
 	loc, err := lt.fs.NewLocation("bucket", "/some/path/to/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	lt.Equal("/some/path/to/", loc.Path(), "Path() should return the path on location.")
 
 	newfile, _ := loc.NewFile("a/file.txt")
@@ -188,27 +292,27 @@ func (lt *locationTestSuite) TestNewFile() {
 	// test nil pointer
 	var nilLoc *Location
 	_, err = nilLoc.NewFile("/path/to/file.txt")
-	lt.EqualError(err, "non-nil s3.Location pointer is required", "errors returned by NewFile")
+	lt.Require().ErrorIs(err, errLocationRequired, "errors returned by NewFile")
 
 	// test empty path error
 	_, err = loc.NewFile("")
-	lt.EqualError(err, "non-empty string filePath is required", "errors returned by NewFile")
+	lt.Require().ErrorIs(err, errPathRequired, "errors returned by NewFile")
 
 	// test validation error
 	_, err = loc.NewFile("/absolute/path/to/file.txt")
-	lt.EqualError(err, utils.ErrBadRelFilePath, "errors returned by NewLocation")
+	lt.Require().ErrorIs(err, utils.ErrBadRelFilePath, "errors returned by NewLocation")
 
 	// new tests for location update
 	lt.Run("new file with relative path updates location", func() {
 		newFile, err := loc.NewFile("../newfile.txt")
-		lt.NoError(err)
+		lt.Require().NoError(err)
 		lt.Equal("/some/path/newfile.txt", newFile.Path(), "NewFile with relative path should update location correctly")
 		lt.Equal("/some/path/", newFile.Location().Path(), "NewFile with relative path should update location correctly")
 	})
 
 	lt.Run("new file with relative path to root", func() {
 		newFile, err := loc.NewFile("../../../../newrootfile.txt")
-		lt.NoError(err)
+		lt.Require().NoError(err)
 		lt.Equal("/newrootfile.txt", newFile.Path(), "NewFile with relative path to root should update location correctly")
 		lt.Equal("/", newFile.Location().Path(), "NewFile with relative path to root should update location correctly")
 	})
@@ -216,91 +320,85 @@ func (lt *locationTestSuite) TestNewFile() {
 
 func (lt *locationTestSuite) TestExists_true() {
 	bucket := "foo"
-	lt.s3cliMock.On("HeadBucket", matchContext, &s3.HeadBucketInput{
+	lt.s3cliMock.EXPECT().HeadBucket(matchContext, &s3.HeadBucketInput{
 		Bucket: &bucket,
 	}).Return(&s3.HeadBucketOutput{}, nil).Once()
 	loc, err := lt.fs.NewLocation(bucket, "/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	exists, err := loc.Exists()
-	lt.NoError(err, "No error expected from Exists")
+	lt.Require().NoError(err, "No error expected from Exists")
 	lt.True(exists, "Call to Exists expected to return true.")
-	lt.s3cliMock.AssertExpectations(lt.T())
 }
 
 func (lt *locationTestSuite) TestExists_false() {
 	bucket := "foo"
-	lt.s3cliMock.On("HeadBucket", matchContext, &s3.HeadBucketInput{
+	lt.s3cliMock.EXPECT().HeadBucket(matchContext, &s3.HeadBucketInput{
 		Bucket: &bucket,
 	}).Return(nil, &types.NotFound{}).Once()
 	loc, err := lt.fs.NewLocation(bucket, "/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	exists, err := loc.Exists()
-	lt.NoError(err, "No error expected from Exists")
+	lt.Require().NoError(err, "No error expected from Exists")
 	lt.False(exists, "Call to Exists expected to return true.")
-	lt.s3cliMock.AssertExpectations(lt.T())
 }
 
 func (lt *locationTestSuite) TestNewLocation() {
 	loc, err := lt.fs.NewLocation("bucket", "/old/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	newLoc, err := loc.NewLocation("new/path/")
-	lt.NoError(err, "No error from successful call to NewLocation")
+	lt.Require().NoError(err, "No error from successful call to NewLocation")
 	lt.Equal("/old/new/path/", newLoc.Path(), "New location should have correct path set")
 	lt.Equal("/old/", loc.Path(), "Ensure original path is unchanged.")
 
 	newRelLoc, err := newLoc.NewLocation("../../some/path/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	lt.Equal("/old/some/path/", newRelLoc.Path(), "NewLocation works with rel dot paths")
 
 	// test nil pointer
 	var nilLoc *Location
 	_, err = nilLoc.NewLocation("/path/to/")
-	lt.EqualError(err, "non-nil s3.Location pointer is required", "errors returned by NewLocation")
+	lt.Require().ErrorIs(err, errLocationRequired, "errors returned by NewLocation")
 
 	// test empty path error
 	_, err = loc.NewLocation("")
-	lt.EqualError(err, "non-empty string relativePath is required", "errors returned by NewLocation")
+	lt.Require().ErrorIs(err, errPathRequired, "errors returned by NewLocation")
 
 	// test validation error
 	_, err = loc.NewLocation("/absolute/path/to/")
-	lt.EqualError(err, utils.ErrBadRelLocationPath, "errors returned by NewLocation")
+	lt.Require().ErrorIs(err, utils.ErrBadRelLocationPath, "errors returned by NewLocation")
 }
 
 func (lt *locationTestSuite) TestStringURI() {
 	auth, err := authority.NewAuthority("mybucket")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 	loc := &Location{fileSystem: lt.fs, prefix: "some/path/to/location", authority: auth}
 	lt.Equal("s3://mybucket/some/path/to/location/", loc.String(), "uri is returned")
 }
 
 func (lt *locationTestSuite) TestDeleteFile() {
-	lt.s3cliMock.On("DeleteObject", matchContext, mock.AnythingOfType("*s3.DeleteObjectInput")).Return(&s3.DeleteObjectOutput{}, nil)
+	lt.s3cliMock.EXPECT().DeleteObject(matchContext, mock.IsType((*s3.DeleteObjectInput)(nil))).Return(&s3.DeleteObjectOutput{}, nil)
 	loc, err := lt.fs.NewLocation("bucket", "/old/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 
 	err = loc.DeleteFile("filename.txt")
-	lt.NoError(err, "Successful delete should not return an error.")
-	lt.s3cliMock.AssertExpectations(lt.T())
+	lt.Require().NoError(err, "Successful delete should not return an error.")
 }
 
 func (lt *locationTestSuite) TestDeleteFileWithAllVersionsOption() {
-	var versions []types.ObjectVersion
-	verIds := [...]string{"ver1", "ver2"}
-	for i := range verIds {
-		versions = append(versions, types.ObjectVersion{VersionId: &verIds[i]})
-	}
 	versOutput := s3.ListObjectVersionsOutput{
-		Versions: versions,
+		Versions: []types.ObjectVersion{
+			{VersionId: new("ver1")},
+			{VersionId: new("ver2")},
+		},
 	}
-	lt.s3cliMock.On("ListObjectVersions", matchContext, mock.AnythingOfType("*s3.ListObjectVersionsInput")).Return(&versOutput, nil)
-	lt.s3cliMock.On("DeleteObject", matchContext, mock.AnythingOfType("*s3.DeleteObjectInput")).Return(&s3.DeleteObjectOutput{}, nil)
+	lt.s3cliMock.EXPECT().ListObjectVersions(matchContext, mock.IsType((*s3.ListObjectVersionsInput)(nil))).Return(&versOutput, nil)
+	lt.s3cliMock.EXPECT().DeleteObject(matchContext, mock.IsType((*s3.DeleteObjectInput)(nil))).Return(&s3.DeleteObjectOutput{}, nil).Times(3)
 	loc, err := lt.fs.NewLocation("bucket", "/old/")
-	lt.NoError(err)
+	lt.Require().NoError(err)
 
 	err = loc.DeleteFile("filename.txt", delete.WithAllVersions())
-	lt.NoError(err, "Successful delete should not return an error.")
+	lt.Require().NoError(err, "Successful delete should not return an error.")
 	lt.s3cliMock.AssertExpectations(lt.T())
-	lt.s3cliMock.AssertNumberOfCalls(lt.T(), "DeleteObject", 3)
 }
 
 func TestLocation(t *testing.T) {
@@ -311,10 +409,9 @@ func TestLocation(t *testing.T) {
 Helpers
 */
 func convertKeysToS3Objects(keys []string) []types.Object {
-	var objects []types.Object
-	for _, key := range keys {
-		object := types.Object{Key: aws.String(key)}
-		objects = append(objects, object)
+	objects := make([]types.Object, len(keys))
+	for i, key := range keys {
+		objects[i] = types.Object{Key: aws.String(key)}
 	}
 	return objects
 }

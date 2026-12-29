@@ -40,20 +40,20 @@ const (
 
 	envDisableEPSV = "VFS_FTP_DISABLE_EPSV"
 	envProtocol    = "VFS_FTP_PROTOCOL"
-	envPassword    = "VFS_FTP_PASSWORD" //nolint:gosec
+	envPassword    = "VFS_FTP_PASSWORD"
 	envUsername    = "VFS_FTP_USERNAME"
 )
 
 // GetClient returns a new FTP client with the given authority and options.
-func GetClient(ctx context.Context, authority authority.Authority, opts Options) (*_ftp.ServerConn, error) {
+func GetClient(ctx context.Context, a authority.Authority, opts Options) (*_ftp.ServerConn, error) {
 	// dial connection
-	c, err := _ftp.Dial(fetchHostPortString(authority), fetchDialOptions(ctx, authority, opts)...)
+	c, err := _ftp.Dial(fetchHostPortString(a), fetchDialOptions(ctx, a, opts)...)
 	if err != nil {
 		return nil, err
 	}
 
 	// login
-	err = c.Login(fetchUsername(authority, opts), fetchPassword(opts))
+	err = c.Login(fetchUsername(a, opts), fetchPassword(opts))
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,8 @@ func fetchTLSConfig(auth authority.Authority, opts Options) *tls.Config {
 	}
 
 	if opts.IncludeInsecureCiphers {
-		var suites []uint16
+		// preallocate suites slice
+		suites := make([]uint16, 0, len(tls.CipherSuites())+len(tls.InsecureCipherSuites()))
 
 		// get default cipher suites
 		for _, suite := range tls.CipherSuites() {

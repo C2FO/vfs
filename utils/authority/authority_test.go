@@ -14,17 +14,15 @@ type authoritySuite struct {
 	suite.Suite
 }
 
-type authorityTest struct {
-	authorityString                    string
-	host, user, pass, str, hostPortStr string
-	port                               uint16
-	hasError                           bool
-	errMessage                         string
-	message                            string
-}
-
 func (a *authoritySuite) TestAuthority() {
-	tests := []authorityTest{
+	tests := []struct {
+		authorityString                    string
+		host, user, pass, str, hostPortStr string
+		port                               uint16
+		hasError                           bool
+		errMessage                         string
+		message                            string
+	}{
 		{
 			authorityString: "some.host.com",
 			host:            "some.host.com",
@@ -230,49 +228,49 @@ func (a *authoritySuite) TestAuthority() {
 			message:         "ipv6 host-only malformed (missing bracket)",
 		},
 		{
-			authorityString: "[:::::::1]",
-			host:            ":::::::1",
+			authorityString: "[::1]",
+			host:            "::1",
 			port:            0,
 			user:            "",
 			pass:            "",
-			str:             ":::::::1",
-			hostPortStr:     "[:::::::1]",
+			str:             "::1",
+			hostPortStr:     "[::1]",
 			hasError:        false,
 			errMessage:      "",
 			message:         "ipv6 compress host-only",
 		},
 		{
-			authorityString: "[:::::::1]:3022",
-			host:            ":::::::1",
+			authorityString: "[2001:db8::1]:3022",
+			host:            "2001:db8::1",
 			port:            3022,
 			user:            "",
 			pass:            "",
-			str:             ":::::::1:3022",
-			hostPortStr:     "[:::::::1]:3022",
+			str:             "2001:db8::1:3022",
+			hostPortStr:     "[2001:db8::1]:3022",
 			hasError:        false,
 			errMessage:      "",
 			message:         "ipv6 compress host with port",
 		},
 		{
-			authorityString: "[:::::::1]3022",
-			host:            "[:::::::1]3022",
-			port:            3022,
+			authorityString: "[2001:db8::1]3022",
+			host:            "2001:db8::1",
+			port:            0,
 			user:            "",
 			pass:            "",
-			str:             "[:::::::1]3022",
-			hostPortStr:     "[:::::::1]3022",
+			str:             "2001:db8::1",
+			hostPortStr:     "[2001:db8::1]3022",
 			hasError:        true,
 			errMessage:      "invalid port \"3022\" after host",
 			message:         "ipv6 compress host with port, missing colon",
 		},
 		{
-			authorityString: "[:::::::1]:asdf",
-			host:            "[:::::::1]",
+			authorityString: "[2001:db8::1]:asdf",
+			host:            "2001:db8::1",
 			port:            0,
 			user:            "",
 			pass:            "",
-			str:             "[:::::::1]:asdf",
-			hostPortStr:     "[:::::::1]:asdf",
+			str:             "[2001:db8::1]:asdf",
+			hostPortStr:     "[2001:db8::1]:asdf",
 			hasError:        true,
 			errMessage:      "invalid port \":asdf\" after host",
 			message:         "host with invalid port (non-numeric)",
@@ -285,7 +283,7 @@ func (a *authoritySuite) TestAuthority() {
 			if t.hasError {
 				a.ErrorContains(err, t.errMessage, t.message)
 			} else {
-				a.NoError(err, t.message)
+				a.Require().NoError(err, t.message)
 				a.Equal(t.host, actual.Host(), t.message)
 				a.Equal(int(t.port), int(actual.Port()), t.message)
 				a.Equal(t.user, actual.UserInfo().Username(), t.message)
@@ -296,14 +294,12 @@ func (a *authoritySuite) TestAuthority() {
 	}
 }
 
-type encodeAuthorityTest struct {
-	rawAuthority    string
-	expectedEncoded string
-	message         string
-}
-
 func (a *authoritySuite) TestEncodeAuthority() {
-	tests := []encodeAuthorityTest{
+	tests := []struct {
+		rawAuthority    string
+		expectedEncoded string
+		message         string
+	}{
 		{
 			rawAuthority:    "user@someserver.com:22",
 			expectedEncoded: "user@someserver.com:22",

@@ -20,12 +20,16 @@ const name = "File Transfer Protocol"
 var dataConnGetterFunc func(context.Context, authority.Authority, *FileSystem, *File, types.OpenType) (types.DataConn, error)
 var defaultClientGetter func(context.Context, authority.Authority, Options) (client types.Client, err error)
 
+var (
+	errFileSystemRequired       = errors.New("non-nil gs.FileSystem pointer is required")
+	errAuthorityAndPathRequired = errors.New("non-empty strings for authority and path are required")
+)
+
 // FileSystem implements vfs.FileSystem for the FTP filesystem.
 type FileSystem struct {
 	options   Options
 	ftpclient types.Client
 	dataconn  types.DataConn
-	resetConn bool
 }
 
 // NewFileSystem initializer for fileSystem struct.
@@ -51,11 +55,11 @@ func (fs *FileSystem) Retry() vfs.Retry {
 // NewFile function returns the FTP implementation of vfs.File.
 func (fs *FileSystem) NewFile(authorityStr, filePath string, opts ...options.NewFileOption) (vfs.File, error) {
 	if fs == nil {
-		return nil, errors.New("non-nil ftp.FileSystem pointer is required")
+		return nil, errFileSystemRequired
 	}
 
 	if authorityStr == "" || filePath == "" {
-		return nil, errors.New("non-empty string for authority and path is required")
+		return nil, errAuthorityAndPathRequired
 	}
 
 	if err := utils.ValidateAbsoluteFilePath(filePath); err != nil {
@@ -75,11 +79,11 @@ func (fs *FileSystem) NewFile(authorityStr, filePath string, opts ...options.New
 // NewLocation function returns the FTP implementation of vfs.Location.
 func (fs *FileSystem) NewLocation(authorityStr, locPath string) (vfs.Location, error) {
 	if fs == nil {
-		return nil, errors.New("non-nil ftp.FileSystem pointer is required")
+		return nil, errFileSystemRequired
 	}
 
 	if authorityStr == "" || locPath == "" {
-		return nil, errors.New("non-empty string for authority and path is required")
+		return nil, errAuthorityAndPathRequired
 	}
 
 	if err := utils.ValidateAbsoluteLocationPath(locPath); err != nil {
@@ -110,19 +114,19 @@ func (fs *FileSystem) Scheme() string {
 
 // DataConn returns the underlying ftp data connection, creating it, if necessary
 // See Overview for authentication resolution
-func (fs *FileSystem) DataConn(ctx context.Context, authority authority.Authority, t types.OpenType, f *File) (types.DataConn, error) {
+func (fs *FileSystem) DataConn(ctx context.Context, a authority.Authority, t types.OpenType, f *File) (types.DataConn, error) {
 	if t != types.SingleOp && f == nil {
 		return nil, errors.New("can not create DataConn for read or write for a nil file")
 	}
-	return dataConnGetterFunc(ctx, authority, fs, f, t)
+	return dataConnGetterFunc(ctx, a, fs, f, t)
 }
 
 // Client returns the underlying ftp client, creating it, if necessary
 // See Overview for authentication resolution
-func (fs *FileSystem) Client(ctx context.Context, authority authority.Authority) (types.Client, error) {
+func (fs *FileSystem) Client(ctx context.Context, a authority.Authority) (types.Client, error) {
 	if fs.ftpclient == nil {
 		var err error
-		fs.ftpclient, err = defaultClientGetter(ctx, authority, fs.options)
+		fs.ftpclient, err = defaultClientGetter(ctx, a, fs.options)
 		if err != nil {
 			return nil, err
 		}

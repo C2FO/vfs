@@ -11,50 +11,26 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/streaming"
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blockblob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
 
 	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v7/backend/azure/types"
 	"github.com/c2fo/vfs/v7/utils"
 )
 
-// The Client interface contains methods that perform specific operations to Azure Blob Storage.  This interface is
-// here so we can write mocks over the actual functionality.
-type Client interface {
-	// Properties should return a BlobProperties struct for the blob specified by locationURI, and filePath.  If the
-	// blob is not found an error should be returned.
-	Properties(locationURI, filePath string) (*BlobProperties, error)
+type Client = types.Client
 
-	// SetMetadata should add the metadata specified by the parameter metadata for the blob specified by the parameter
-	// file.
-	SetMetadata(file vfs.File, metadata map[string]*string) error
+const defaultUploadStreamBlockSize = 8 * 1024 * 1024
 
-	// Upload should create or update the blob specified by the file parameter with the contents of the content
-	// parameter
-	Upload(file vfs.File, content io.ReadSeeker, contentType string) error
-
-	// Download should return a reader for the blob specified by the file parameter
-	Download(file vfs.File) (io.ReadCloser, error)
-
-	// Copy should copy the file specified by srcFile to the file specified by tgtFile
-	Copy(srcFile vfs.File, tgtFile vfs.File) error
-
-	// List should return a listing for the specified location. Listings should include the full path for the file.
-	List(l vfs.Location) ([]string, error)
-
-	// Delete should delete the file specified by the parameter file.
-	Delete(file vfs.File) error
-
-	// DeleteAllVersions should delete all versions of the file specified by the parameter file.
-	DeleteAllVersions(file vfs.File) error
-}
+var _ types.BlobStreamer = (*DefaultClient)(nil)
 
 // DefaultClient is the main implementation that actually makes the calls to Azure Blob Storage
 type DefaultClient struct {
-	serviceURL *url.URL
-	credential any
+	serviceURL            *url.URL
+	credential            any
+	uploadStreamBlockSize int64
 }
 
 // NewClient initializes a new DefaultClient
@@ -125,17 +101,13 @@ func (a *DefaultClient) Upload(file vfs.File, content io.ReadSeeker, contentType
 		return err
 	}
 	blobURL := cli.NewBlockBlobClient(utils.RemoveLeadingSlash(file.Path()))
-	body, ok := content.(io.ReadSeekCloser)
-	if !ok {
-		body = streaming.NopCloser(content)
-	}
 	var opts *blockblob.UploadOptions
 	if contentType != "" {
 		opts = &blockblob.UploadOptions{
 			HTTPHeaders: &blob.HTTPHeaders{BlobContentType: &contentType},
 		}
 	}
-	_, err = blobURL.Upload(context.Background(), body, opts)
+	_, err = blobURL.Upload(context.Background(), streaming.NopCloser(content), opts)
 	return err
 }
 
@@ -150,14 +122,46 @@ func (a *DefaultClient) SetMetadata(file vfs.File, metadata map[string]*string) 
 	return err
 }
 
+// UploadStream streams content into a block blob without requiring a seekable reader.
+func (a *DefaultClient) UploadStream(ctx context.Context, file vfs.File, content io.Reader, contentType string) error {
+	cli, err := a.newContainerClient(file.Location().Authority().String())
+	if err != nil {
+		return err
+	}
+	blobURL := cli.NewBlockBlobClient(utils.RemoveLeadingSlash(file.Path()))
+	blockSize := a.uploadStreamBlockSize
+	if blockSize <= 0 {
+		blockSize = defaultUploadStreamBlockSize
+	}
+	opts := &blockblob.UploadStreamOptions{
+		BlockSize: blockSize,
+	}
+	if contentType != "" {
+		opts.HTTPHeaders = &blob.HTTPHeaders{BlobContentType: new(contentType)}
+	}
+	_, err = blobURL.UploadStream(ctx, content, opts)
+	return err
+}
+
 // Download returns an io.ReadCloser for the given vfs.File
 func (a *DefaultClient) Download(file vfs.File) (io.ReadCloser, error) {
+	return a.DownloadRange(context.Background(), file, 0)
+}
+
+// DownloadRange returns an io.ReadCloser for the given vfs.File starting at byte offset.
+func (a *DefaultClient) DownloadRange(ctx context.Context, file vfs.File, offset int64) (io.ReadCloser, error) {
 	cli, err := a.newContainerClient(file.Location().Authority().String())
 	if err != nil {
 		return nil, err
 	}
 	blobURL := cli.NewBlockBlobClient(utils.RemoveLeadingSlash(file.Path()))
-	get, err := blobURL.DownloadStream(context.Background(), nil)
+	var opts *blob.DownloadStreamOptions
+	if offset > 0 {
+		opts = &blob.DownloadStreamOptions{
+			Range: blob.HTTPRange{Offset: offset},
+		}
+	}
+	get, err := blobURL.DownloadStream(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +209,7 @@ func (a *DefaultClient) List(l vfs.Location) ([]string, error) {
 	}
 
 	pager := cli.NewListBlobsHierarchyPager("/", &container.ListBlobsHierarchyOptions{
-		Prefix:  to.Ptr(utils.RemoveLeadingSlash(l.Path())),
+		Prefix:  new(utils.RemoveLeadingSlash(l.Path())),
 		Include: container.ListBlobsInclude{Metadata: true, Tags: true},
 	})
 	ctx := context.Background()
@@ -286,11 +290,11 @@ func (a *DefaultClient) getBlobVersions(cli *container.Client, blobName string) 
 }
 
 // GetClient returns a container.Client for the given container name and options
-func GetClient(container string, opts *Options) (*container.Client, error) {
+func GetClient(containerStr string, opts *Options) (*container.Client, error) {
 	client, err := NewClient(opts)
 	if err != nil {
 		return nil, err
 	}
 
-	return client.newContainerClient(container)
+	return client.newContainerClient(containerStr)
 }

@@ -49,18 +49,18 @@ func (s *dataConnSuite) SetupTest() {
 
 func (s *dataConnSuite) TestGetDataConn_alreadyExists() {
 	// dataconn already exists
-	s.ftpFile.Location().FileSystem().(*FileSystem).dataconn = &dataConn{
+	s.ftpFile.location.fileSystem.dataconn = &dataConn{
 		mode: types.OpenRead,
 	}
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenRead,
 	)
-	s.NoError(err, "no error expected")
-	s.IsTypef(&dataConn{}, dc, "dataconn returned")
+	s.Require().NoError(err, "no error expected")
+	s.IsTypef((*dataConn)(nil), dc, "dataconn returned")
 }
 
 func (s *dataConnSuite) TestGetDataConn_openForRead() {
@@ -70,29 +70,29 @@ func (s *dataConnSuite) TestGetDataConn_openForRead() {
 		Return(&_ftp.Response{}, nil).
 		Once()
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenRead,
 	)
-	s.NoError(err, "no error expected")
-	s.IsTypef(&dataConn{}, dc, "dataconn returned")
+	s.Require().NoError(err, "no error expected")
+	s.IsTypef((*dataConn)(nil), dc, "dataconn returned")
 }
 
 func (s *dataConnSuite) TestGetDataConn_errorClientSetup() {
 	// dataconn is nil - error getting client
 	defaultClientGetter = clientGetterReturnsError
-	s.ftpFile.Location().FileSystem().(*FileSystem).ftpclient = nil
+	s.ftpFile.location.fileSystem.ftpclient = nil
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenRead,
 	)
-	s.Error(err, "error is expected")
-	s.ErrorIs(err, errClientGetter, "error is right kind of error")
+	s.Require().Error(err, "error is expected")
+	s.Require().ErrorIs(err, errClientGetter, "error is right kind of error")
 	s.Nil(dc, "dataconn should be nil on error")
 	defaultClientGetter = func(ctx context.Context, auth authority.Authority, opts Options) (client types.Client, err error) {
 		return GetClient(ctx, auth, opts)
@@ -108,14 +108,14 @@ func (s *dataConnSuite) TestGetDataConn_ReadError() {
 		Return(nil, someErr).
 		Once()
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenRead,
 	)
-	s.Error(err, "error is expected")
-	s.ErrorIs(err, someErr, "error is right kind of error")
+	s.Require().Error(err, "error is expected")
+	s.Require().ErrorIs(err, someErr, "error is right kind of error")
 	s.Nil(dc, "dataconn should be nil on error")
 }
 
@@ -134,13 +134,13 @@ func (s *dataConnSuite) TestGetDataConn_WriteLocationNotExists() {
 		Return(nil).
 		Once()
 	_, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenWrite,
 	)
-	s.NoError(err, "no error expected")
+	s.Require().NoError(err, "no error expected")
 
 	// brief sleep to ensure goroutines running StorFrom can all complete
 	time.Sleep(50 * time.Millisecond)
@@ -158,13 +158,13 @@ func (s *dataConnSuite) TestGetDataConn_WriteLocationNotExistsFails() {
 		Return(someerr).
 		Once()
 	_, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenWrite,
 	)
-	s.ErrorIs(err, someerr, "error expected")
+	s.Require().ErrorIs(err, someerr, "error expected")
 
 	// brief sleep to ensure goroutines running StorFrom can all complete
 	time.Sleep(50 * time.Millisecond)
@@ -187,16 +187,16 @@ func (s *dataConnSuite) TestGetDataConn_errorWriting() {
 		Return(someErr).
 		Once()
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenWrite,
 	)
-	s.NoError(err, "no error expected")
+	s.Require().NoError(err, "no error expected")
 	// error in getDataConn should close the PipeReader meaning Write errors
 	_, err = dc.Write([]byte{})
-	s.Error(err, "error is expected")
+	s.Require().Error(err, "error is expected")
 }
 
 func (s *dataConnSuite) TestGetDataConn_writeSuccess() {
@@ -215,14 +215,14 @@ func (s *dataConnSuite) TestGetDataConn_writeSuccess() {
 		Return(nil).
 		Once()
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenWrite,
 	)
-	s.NoError(err, "no error expected")
-	s.IsTypef(&dataConn{}, dc, "dataconn returned")
+	s.Require().NoError(err, "no error expected")
+	s.IsTypef((*dataConn)(nil), dc, "dataconn returned")
 
 	// brief sleep to ensure goroutines running StorFrom can all complete
 	time.Sleep(50 * time.Millisecond)
@@ -230,19 +230,20 @@ func (s *dataConnSuite) TestGetDataConn_writeSuccess() {
 
 func (s *dataConnSuite) TestGetDataConn_readAfterWriteError() {
 	// open dataconn for read after dataconn for write exists - error on dataconn.Close
-	fakedconn := NewFakeDataConn(types.OpenWrite)
+	fakedconn := mocks.NewDataConn(s.T())
+	fakedconn.EXPECT().Mode().Return(types.OpenWrite)
 	closeErr := errors.New("some close err")
-	fakedconn.AssertCloseErr(closeErr)
-	s.ftpFile.Location().FileSystem().(*FileSystem).dataconn = fakedconn
+	fakedconn.EXPECT().Close().Return(closeErr).Once()
+	s.ftpFile.location.fileSystem.dataconn = fakedconn
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenRead,
 	)
-	s.Error(err, "error is expected")
-	s.ErrorIs(err, closeErr, "error is right kind of error")
+	s.Require().Error(err, "error is expected")
+	s.Require().ErrorIs(err, closeErr, "error is right kind of error")
 	s.Nil(dc, "dataconn should be nil on error")
 }
 
@@ -252,7 +253,7 @@ func (s *dataConnSuite) TestGetDataConn_writeAfterReadSuccess() {
 		Name: "some",
 		Type: _ftp.EntryTypeFolder,
 	}}
-	s.ftpFile.Location().FileSystem().(*FileSystem).dataconn = &dataConn{
+	s.ftpFile.location.fileSystem.dataconn = &dataConn{
 		mode: types.OpenRead,
 		R:    io.NopCloser(strings.NewReader("")),
 	}
@@ -265,14 +266,14 @@ func (s *dataConnSuite) TestGetDataConn_writeAfterReadSuccess() {
 		Return(nil).
 		Once()
 	dc, err := getDataConn(
-		context.Background(),
+		s.T().Context(),
 		authority.Authority{},
-		s.ftpFile.Location().FileSystem().(*FileSystem),
+		s.ftpFile.location.fileSystem,
 		s.ftpFile,
 		types.OpenWrite,
 	)
-	s.NoError(err, "no error expected")
-	s.IsTypef(&dataConn{}, dc, "dataconn returned")
+	s.Require().NoError(err, "no error expected")
+	s.IsTypef((*dataConn)(nil), dc, "dataconn returned")
 
 	// brief sleep to ensure goroutines running StorFrom can all complete
 	time.Sleep(50 * time.Millisecond)
@@ -293,9 +294,41 @@ func (s *dataConnSuite) TestRead() {
 	}
 	w := &strings.Builder{}
 	written, err := io.Copy(w, dc)
-	s.NoError(err, "error not expected")
+	s.Require().NoError(err, "error not expected")
 	s.Len(contents, int(written), "byte count should equal contents of reader")
 	s.Equal(contents, w.String(), "read contents equals original contents")
+}
+
+func (s *dataConnSuite) TestWrite_nilWriter_returnsError() {
+	dc := &dataConn{
+		mode: types.OpenWrite,
+		W:    nil,
+	}
+	n, err := dc.Write([]byte("data"))
+	s.Require().ErrorIs(err, errDataconnWriterNil, "expected sentinel error when W is nil")
+	s.Zero(n, "zero bytes written when W is nil")
+}
+
+func (s *dataConnSuite) TestGetDataConn_modeMismatch_clearsDataconnOnCloseError() {
+	// Verifies that a failed close during mode-mismatch still clears fs.dataconn,
+	// preventing a zombie connection from being reused on the next call.
+	closeErr := errors.New("close failed")
+	fakedconn := mocks.NewDataConn(s.T())
+	fakedconn.EXPECT().Mode().Return(types.OpenWrite)
+	fakedconn.EXPECT().Close().Return(closeErr).Once()
+	s.ftpFile.location.fileSystem.dataconn = fakedconn
+
+	dc, err := getDataConn(
+		s.T().Context(),
+		authority.Authority{},
+		s.ftpFile.location.fileSystem,
+		s.ftpFile,
+		types.OpenRead,
+	)
+	s.Require().Error(err, "error is expected from failed close")
+	s.Require().ErrorIs(err, closeErr, "error is the close error")
+	s.Nil(dc, "dataconn return value should be nil on error")
+	s.Nil(s.ftpFile.location.fileSystem.dataconn, "fs.dataconn must be nil after failed mode-mismatch close")
 }
 
 type writeNopCloser struct {

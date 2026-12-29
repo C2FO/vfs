@@ -3,9 +3,9 @@ package ftp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 
 	_ftp "github.com/jlaffaye/ftp"
@@ -16,6 +16,8 @@ import (
 	"github.com/c2fo/vfs/v7/utils"
 	"github.com/c2fo/vfs/v7/utils/authority"
 )
+
+var errLocationRequired = errors.New("non-nil ftp.Location pointer is required")
 
 // Location implements the vfs.Location interface specific to ftp fs.
 type Location struct {
@@ -35,7 +37,7 @@ func (l *Location) List() ([]string, error) {
 
 	entries, err := dc.List(l.Path())
 	if err != nil {
-		if strings.HasPrefix(err.Error(), fmt.Sprintf("%d", _ftp.StatusFileUnavailable)) {
+		if strings.HasPrefix(err.Error(), strconv.Itoa(_ftp.StatusFileUnavailable)) {
 			// in this case the directory does not exist
 			return filenames, nil
 		}
@@ -57,7 +59,7 @@ func (l *Location) List() ([]string, error) {
 //   - If the user cares about the distinction between an empty location and a non-existent one, Location.Exists() should
 //     be checked first.
 func (l *Location) ListByPrefix(prefix string) ([]string, error) {
-	var filenames = make([]string, 0)
+	filenames := make([]string, 0)
 
 	// validate prefix
 	if err := utils.ValidatePrefix(prefix); err != nil {
@@ -72,14 +74,14 @@ func (l *Location) ListByPrefix(prefix string) ([]string, error) {
 	//   loc, _ := fs.NewLocation("user@host:21", "/some/path/")
 	//   loc.ListByPrefix("subdir/prefix")
 	// the location fullpath should resolve to be "/some/path/subdir/" while the prefix would be "prefix".
-	baseprefix := ""
+	var baseprefix string
 	if prefix == "." {
 		// for prefix of ".", it is necessary to manually set baseprefix as "." and
 		// add trailing slash since path.Join thinks that "." is a directory
 		baseprefix = prefix
 		fullpath = utils.EnsureTrailingSlash(fullpath)
 	} else {
-		// get baseprefix fix from the fullpath
+		// get baseprefix from the fullpath
 		baseprefix = path.Base(fullpath)
 		// get absolute dir path of fullpath
 		fullpath = utils.EnsureTrailingSlash(path.Dir(fullpath))
@@ -95,7 +97,7 @@ func (l *Location) ListByPrefix(prefix string) ([]string, error) {
 	entries, err := dc.List(fullpath)
 	if err != nil {
 		// fullpath does not exist, is not an error here
-		if strings.HasPrefix(err.Error(), fmt.Sprintf("%d", _ftp.StatusFileUnavailable)) {
+		if strings.HasPrefix(err.Error(), strconv.Itoa(_ftp.StatusFileUnavailable)) {
 			// in this case the directory does not exist
 			return []string{}, nil
 		}
@@ -141,6 +143,12 @@ func (l *Location) Path() string {
 
 // Exists returns true if the remote FTP directory exists.
 func (l *Location) Exists() (bool, error) {
+	// The root directory always exists. Checking it the normal way would require
+	// listing its parent, which has no meaning for "/".
+	if l.Path() == "/" {
+		return true, nil
+	}
+
 	dc, err := l.fileSystem.DataConn(context.TODO(), l.Authority(), types.SingleOp, nil)
 	if err != nil {
 		return false, err
@@ -152,7 +160,7 @@ func (l *Location) Exists() (bool, error) {
 
 	entries, err := dc.List(parentDir)
 	if err != nil {
-		if strings.HasPrefix(err.Error(), fmt.Sprintf("%d", _ftp.StatusFileUnavailable)) {
+		if strings.HasPrefix(err.Error(), strconv.Itoa(_ftp.StatusFileUnavailable)) {
 			// in this case the directory does not exist
 			return false, nil
 		}
@@ -168,12 +176,11 @@ func (l *Location) Exists() (bool, error) {
 	return false, nil
 }
 
-// NewLocation makes a copy of the underlying Location, then modifies its path by calling ChangeDir with the
-// relativePath argument, returning the resulting location. The only possible errors come from the call to
-// ChangeDir, which, for the FTP implementation doesn't ever result in an error.
+// NewLocation returns a new Location for relativePath, resolved against the current Location's path. The current
+// Location is not modified.
 func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 	if l == nil {
-		return nil, errors.New("non-nil ftp.Location pointer is required")
+		return nil, errLocationRequired
 	}
 
 	if err := utils.ValidateRelativeLocationPath(relativePath); err != nil {
@@ -191,7 +198,7 @@ func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 // argument is expected to be a relative path to the location's current path.
 func (l *Location) NewFile(relFilePath string, opts ...options.NewFileOption) (vfs.File, error) {
 	if l == nil {
-		return nil, errors.New("non-nil ftp.Location pointer is required")
+		return nil, errLocationRequired
 	}
 
 	if err := utils.ValidateRelativeFilePath(relFilePath); err != nil {

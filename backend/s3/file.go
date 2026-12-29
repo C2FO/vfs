@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,12 +13,12 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
+	tmtypes "github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/mocks"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/options/delete"
 	"github.com/c2fo/vfs/v7/options/newfile"
@@ -25,6 +26,11 @@ import (
 )
 
 const defaultPartitionSize = int64(32 * 1024 * 1024)
+
+// minUploadPartSize mirrors the 5MB minimum feature/s3/manager.Uploader enforced locally.
+// transfermanager.Options.PartSizeBytes carries no such floor, so a value below this would
+// only be caught remotely by S3 as an EntityTooSmall error on all but the last part.
+const minUploadPartSize = int64(5 * 1024 * 1024)
 
 // File implements vfs.File interface for S3 fs.
 type File struct {
@@ -47,6 +53,13 @@ type File struct {
 	cancelFunc         context.CancelFunc
 	writeCalled        bool
 	s3WriterCompleteCh chan error
+
+	// streaming is true once a write began without a local temp file; Seek and Read are rejected until Close.
+	streaming bool
+	// ephemeralStream is set by internal copy helpers to stream a single sequential write without a temp file.
+	ephemeralStream bool
+	// writeErr latches a local write buffer failure; the upload was aborted and Close reports it without committing.
+	writeErr error
 }
 
 // Info Functions
@@ -121,7 +134,7 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 	}()
 	// validate seek is at 0,0 before doing copy
 	if f.cursorPos != 0 {
-		return vfs.CopyToNotPossible
+		return vfs.ErrCopyToNotPossible
 	}
 
 	// if target is S3
@@ -129,7 +142,7 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 		input := f.getCopyObjectInput(tf)
 		// if input is not nil, use it to natively copy object
 		if input != nil {
-			client, err := f.Location().FileSystem().(*FileSystem).Client()
+			client, err := f.location.fileSystem.Client()
 			if err != nil {
 				return utils.WrapCopyToFileError(err)
 			}
@@ -142,7 +155,7 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 	}
 
 	// Otherwise, use TouchCopyBuffered using io.CopyBuffer
-	fileBufferSize := f.Location().FileSystem().(*FileSystem).options.FileBufferSize
+	fileBufferSize := f.location.fileSystem.options.FileBufferSize
 
 	if err := utils.TouchCopyBuffered(file, f, fileBufferSize); err != nil {
 		return utils.WrapCopyToFileError(err)
@@ -203,7 +216,7 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 		return utils.WrapDeleteError(err)
 	}
 
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.Client()
 	if err != nil {
 		return utils.WrapDeleteError(err)
 	}
@@ -211,7 +224,7 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	var allVersions bool
 	for _, o := range opts {
 		switch o.(type) {
-		case delete.AllVersions, delete.DeleteAllVersions:
+		case delete.AllVersions, delete.DeleteAllVersions: //nolint:staticcheck // TODO: remove when delete.DeleteAllVersions is removed
 			allVersions = true
 		default:
 		}
@@ -260,7 +273,15 @@ func (f *File) Close() error { //nolint:gocyclo
 		f.readCalled = false
 		f.writeCalled = false
 		f.readEOFSeen = false
+		f.streaming = false
+		f.ephemeralStream = false
+		f.writeErr = nil
 	}()
+
+	// a failed local write already aborted the upload and removed the temp file; never commit a partial object
+	if f.writeErr != nil {
+		return utils.WrapCloseError(f.writeErr)
+	}
 
 	// cleanup reader (unless reader is also the writer tempfile)
 	if f.reader != nil && !f.writeCalled {
@@ -281,7 +302,7 @@ func (f *File) Close() error { //nolint:gocyclo
 	} else if f.tempFileWriter != nil { // s3Writer is nil but tempFileWriter is not nil (seek after write, write after seek)
 		// write tempFileWriter to s3
 		if err := f.tempToS3(); err != nil {
-			return utils.WrapCloseError(err)
+			return utils.WrapCloseError(f.cleanupTempFileOnErr(err))
 		}
 		wroteFile = true
 	}
@@ -296,7 +317,8 @@ func (f *File) Close() error { //nolint:gocyclo
 	// wait for file to exist
 	if wroteFile {
 		// read s3WriterCompleteCh if it exists
-		if f.writeCalled && f.s3Writer != nil && f.s3WriterCompleteCh != nil {
+		// (even if no Write succeeded: the upload may have failed first, and that error is the real cause)
+		if f.s3Writer != nil && f.s3WriterCompleteCh != nil {
 			// wait for s3Writer to complete
 			err := <-f.s3WriterCompleteCh
 			// close s3WriterCompleteCh channel
@@ -329,16 +351,21 @@ func (f *File) tempToS3() error {
 	}
 
 	// write tempFileWriter to s3
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.backendClient()
 	if err != nil {
 		return err
 	}
 
-	uploader := manager.NewUploader(client, withUploadPartitionSize(f.getUploadPartitionSize()))
-	uploadInput := uploadInput(f)
-	uploadInput.Body = f.tempFileWriter
+	partSize, err := f.resolveUploadPartSize()
+	if err != nil {
+		return err
+	}
 
-	_, err = uploader.Upload(context.Background(), uploadInput)
+	uploader := transfermanager.New(client, withUploadPartSize(partSize))
+	input := uploadObjectInput(f)
+	input.Body = f.tempFileWriter
+
+	_, err = uploader.UploadObject(context.Background(), input)
 	if err != nil {
 		return err
 	}
@@ -376,17 +403,12 @@ func (f *File) Read(p []byte) (n int, err error) {
 
 func (f *File) cleanupTempFile() error {
 	if f.tempFileWriter != nil {
-		err := f.tempFileWriter.Close()
-		if err != nil {
-			return err
-		}
-
-		err = os.Remove(f.tempFileWriter.Name())
-		if err != nil {
-			return err
-		}
-
+		name := f.tempFileWriter.Name()
+		closeErr := f.tempFileWriter.Close()
+		removeErr := os.Remove(name)
 		f.tempFileWriter = nil
+
+		return errors.Join(closeErr, removeErr)
 	}
 
 	return nil
@@ -394,6 +416,14 @@ func (f *File) cleanupTempFile() error {
 
 // Seek implements the standard for io.Seeker.
 func (f *File) Seek(offset int64, whence int) (int64, error) {
+	if f.writeErr != nil {
+		return 0, utils.WrapSeekError(f.writeErr)
+	}
+	// without a local buffer the written bytes cannot be revisited; reject before touching the active upload
+	if f.streaming {
+		return 0, utils.WrapSeekError(vfs.ErrWriteBufferDisabled)
+	}
+
 	// get length of file
 	var length uint64
 	if f.writeCalled {
@@ -454,18 +484,34 @@ func (f *File) Seek(offset int64, whence int) (int64, error) {
 	return f.cursorPos, nil
 }
 
-// Write implements the standard for io.Writer.  Note that writes are not committed to S3 until CLose() is called.
+// Write implements the standard for io.Writer.  Note that writes are not committed to S3 until Close() is called.
 func (f *File) Write(data []byte) (int, error) {
+	if f.writeErr != nil {
+		return 0, utils.WrapWriteError(f.writeErr)
+	}
+
 	// check/initialize for writer
 	err := f.initWriters()
 	if err != nil {
 		return 0, utils.WrapWriteError(err)
 	}
 
+	// streaming: write only to s3, no local temp file
+	if f.tempFileWriter == nil {
+		written, err := f.s3Writer.Write(data)
+		f.cursorPos += int64(written)
+		if err != nil {
+			return written, utils.WrapWriteError(err)
+		}
+		f.writeCalled = true
+
+		return written, nil
+	}
+
 	// write to tempfile
 	written, err := f.tempFileWriter.Write(data)
 	if err != nil {
-		return 0, utils.WrapWriteError(err)
+		return 0, utils.WrapWriteError(f.abortWrite(errLocalWriteBuffer(err)))
 	}
 
 	// write to s3
@@ -502,12 +548,7 @@ func (f *File) Touch() error {
 
 	// file doesn't already exist so create it
 	if !exists {
-		_, err = f.Write([]byte(""))
-		if err != nil {
-			return utils.WrapTouchError(err)
-		}
-
-		if err := f.Close(); err != nil {
+		if err := f.createEmptyFile(); err != nil {
 			return utils.WrapTouchError(err)
 		}
 	} else {
@@ -516,6 +557,27 @@ func (f *File) Touch() error {
 	}
 
 	return nil
+}
+
+// createEmptyFile uploads a zero-byte object directly, without a local temp file, and waits for it to exist.
+func (f *File) createEmptyFile() error {
+	client, err := f.location.fileSystem.backendClient()
+	if err != nil {
+		return err
+	}
+
+	partSize, err := f.resolveUploadPartSize()
+	if err != nil {
+		return err
+	}
+
+	input := uploadObjectInput(f)
+	input.Body = bytes.NewReader(nil)
+	if _, err := transfermanager.New(client, withUploadPartSize(partSize)).UploadObject(context.Background(), input); err != nil {
+		return err
+	}
+
+	return waitUntilFileExists(f, 5)
 }
 
 // URI returns the File's URI as a string.
@@ -547,7 +609,7 @@ func (f *File) getHeadObject() (*s3.HeadObjectOutput, error) {
 		Key:    aws.String(f.key),
 		Bucket: aws.String(bucket),
 	}
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.Client()
 	if err != nil {
 		return nil, err
 	}
@@ -595,7 +657,7 @@ func (f *File) getCopyObjectInput(targetFile *File) *s3.CopyObjectInput {
 		copyInput.ContentType = aws.String(contentType)
 	}
 
-	if f.Location().FileSystem().(*FileSystem).options.DisableServerSideEncryption {
+	if f.location.fileSystem.options.DisableServerSideEncryption {
 		copyInput.ServerSideEncryption = ""
 	}
 
@@ -603,8 +665,8 @@ func (f *File) getCopyObjectInput(targetFile *File) *s3.CopyObjectInput {
 }
 
 func (f *File) isSameAuth(targetFile *File) (bool, types.ObjectCannedACL) {
-	fileOptions := f.Location().FileSystem().(*FileSystem).options
-	targetOptions := targetFile.Location().FileSystem().(*FileSystem).options
+	fileOptions := f.location.fileSystem.options
+	targetOptions := targetFile.location.fileSystem.options
 
 	if (fileOptions == Options{}) && (targetOptions == Options{}) {
 		// if both opts are nil, we must be using the default credentials
@@ -618,47 +680,53 @@ func (f *File) isSameAuth(targetFile *File) (bool, types.ObjectCannedACL) {
 		ACL = targetOptions.ACL
 	}
 
-	// since accesskey and session token are mutually exclusive, one will be nil
-	// if both are the same, we're using the same credentials
-	isSameAccount := (fileOptions.AccessKeyID == targetOptions.AccessKeyID) && (fileOptions.SessionToken == targetOptions.SessionToken)
+	// same auth requires matching AccessKeyID, RoleARN, and SessionToken.
+	// Region must also match: CopyObject is invoked via the source region's endpoint,
+	// which AWS rejects with PermanentRedirect when the target is in a different region.
+	isSameAccount := (fileOptions.AccessKeyID == targetOptions.AccessKeyID) &&
+		(fileOptions.RoleARN == targetOptions.RoleARN) &&
+		(fileOptions.SessionToken == targetOptions.SessionToken) &&
+		(fileOptions.Region == targetOptions.Region)
 
 	return isSameAccount, ACL
 }
 
 func (f *File) copyS3ToLocalTempReader(tmpFile *os.File) error {
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.backendClient()
 	if err != nil {
 		return err
 	}
 
 	// Download file
-	input := &s3.GetObjectInput{
-		Bucket: aws.String(f.Location().Authority().String()),
-		Key:    aws.String(f.key),
+	input := &transfermanager.DownloadObjectInput{
+		Bucket:   aws.String(f.Location().Authority().String()),
+		Key:      aws.String(f.key),
+		WriterAt: tmpFile,
 	}
-	opt := withDownloadPartitionSize(f.getDownloadPartitionSize())
-	_, err = manager.NewDownloader(client, opt).
-		Download(context.Background(), tmpFile, input)
+	downloader := transfermanager.New(client, withDownloadPartSize(f.getDownloadPartitionSize()), disableChecksumValidation)
+	_, err = downloader.DownloadObject(context.Background(), input)
 
 	return err
 }
 
 // TODO: need to provide an implementation-agnostic container for providing config options such as SSE
-func uploadInput(f *File) *s3.PutObjectInput {
+func uploadObjectInput(f *File) *transfermanager.UploadObjectInput {
 	bucket := f.Location().Authority().String()
-	input := &s3.PutObjectInput{
-		Bucket:               &bucket,
-		Key:                  &f.key,
-		ServerSideEncryption: types.ServerSideEncryptionAes256,
+	input := &transfermanager.UploadObjectInput{
+		Bucket: &bucket,
+		Key:    &f.key,
+		// transfermanager.types and service/s3/types both spell ServerSideEncryption as a plain
+		// string type, so casting the s3 constant sidesteps needing a duplicate one here.
+		ServerSideEncryption: tmtypes.ServerSideEncryption(types.ServerSideEncryptionAes256),
 	}
 
-	if f.Location().FileSystem().(*FileSystem).options.DisableServerSideEncryption {
+	if f.location.fileSystem.options.DisableServerSideEncryption {
 		input.ServerSideEncryption = ""
 	}
 
-	opts := f.Location().FileSystem().(*FileSystem).options
+	opts := f.location.fileSystem.options
 	if opts.ACL != "" {
-		input.ACL = opts.ACL
+		input.ACL = tmtypes.ObjectCannedACL(opts.ACL)
 	}
 
 	for _, o := range f.opts {
@@ -673,21 +741,16 @@ func uploadInput(f *File) *s3.PutObjectInput {
 }
 
 // WaitUntilFileExists attempts to ensure that a recently written file is available before moving on.  This is helpful for
-// attempting to overcome race conditions withe S3's "eventual consistency".
+// attempting to overcome race conditions with S3's "eventual consistency".
 // WaitUntilFileExists accepts vfs.File and an int representing the number of times to retry(once a second).
 // error is returned if the file is still not available after the specified retries.
 // nil is returned once the file is available.
 func waitUntilFileExists(file vfs.File, retries int) error {
-	// Ignore in-memory VFS files
-	if _, ok := file.(*mocks.ReadWriteFile); ok {
-		return nil
-	}
-
 	// Return as if file was found when retries is set to -1. Useful mainly for testing.
 	if retries == -1 {
 		return nil
 	}
-	var retryCount = 0
+	retryCount := 0
 	for {
 		if retryCount == retries {
 			return fmt.Errorf("failed to find file %s after %d retries", file, retries)
@@ -711,6 +774,12 @@ func waitUntilFileExists(file vfs.File, retries int) error {
 }
 
 func (f *File) getReader() (io.ReadCloser, error) {
+	if f.writeErr != nil {
+		return nil, f.writeErr
+	}
+	if f.streaming {
+		return nil, vfs.ErrWriteBufferDisabled
+	}
 	if f.reader == nil {
 		if f.writeCalled && f.tempFileWriter != nil {
 			// we've edited or truncated the file, so we need to read from the temp file which should already be at the
@@ -734,7 +803,7 @@ func (f *File) getReader() (io.ReadCloser, error) {
 				}
 
 				// Get the client
-				client, err := f.Location().FileSystem().(*FileSystem).Client()
+				client, err := f.location.fileSystem.Client()
 				if err != nil {
 					return nil, err
 				}
@@ -755,8 +824,7 @@ func (f *File) getReader() (io.ReadCloser, error) {
 
 func handleExistsError(err error) error {
 	if err != nil {
-		var kerr *types.NotFound
-		if errors.As(err, &kerr) {
+		if _, ok := errors.AsType[*types.NotFound](err); ok {
 			return vfs.ErrNotExist
 		}
 		return err
@@ -764,24 +832,86 @@ func handleExistsError(err error) error {
 	return nil
 }
 
+// abortWrite tears down an in-flight write after a local write buffer failure: it cancels the upload so no partial
+// object is committed, removes the temp file, and latches err so later Writes and Close report it.
+func (f *File) abortWrite(err error) error {
+	hadWriter := f.s3Writer != nil
+	if f.cancelFunc != nil {
+		f.cancelFunc()
+		f.cancelFunc = nil
+	}
+	if f.s3Writer != nil {
+		_ = f.s3Writer.CloseWithError(err)
+		f.s3Writer = nil
+	}
+	// the upload goroutine always reports exactly once; wait so it is not left running
+	if hadWriter && f.s3WriterCompleteCh != nil {
+		<-f.s3WriterCompleteCh //nolint:errcheck // the upload was just canceled, so its error is expected
+		f.s3WriterCompleteCh = nil
+	}
+	if r, ok := f.reader.(*os.File); ok && r == f.tempFileWriter {
+		f.reader = nil
+	}
+	// Close returns early once writeErr is latched, so release any network reader here
+	if f.reader != nil {
+		if closeErr := f.reader.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+		f.reader = nil
+	}
+	if cleanupErr := f.cleanupTempFile(); cleanupErr != nil {
+		err = errors.Join(err, cleanupErr)
+	}
+	f.readEOFSeen = false
+	f.writeErr = err
+
+	return err
+}
+
+// selectWriteMode switches the file to streaming before its first write when write buffering is off.
+func (f *File) selectWriteMode() error {
+	if f.tempFileWriter != nil || f.streaming || f.useWriteBuffer() {
+		return nil
+	}
+	// streaming can't revisit written bytes, and editing an existing object needs the local copy
+	if f.seekCalled || f.readCalled {
+		return vfs.ErrWriteBufferDisabled
+	}
+	f.streaming = true
+
+	return nil
+}
+
 func (f *File) initWriters() error {
-	if f.tempFileWriter == nil {
+	if err := f.selectWriteMode(); err != nil {
+		return err
+	}
+
+	if f.tempFileWriter == nil && !f.streaming {
 		// Create temp file
 		tmpFile, err := os.CreateTemp("", fmt.Sprintf("vfs_s3_%s.%d", f.Name(), time.Now().UnixNano()))
 		if err != nil {
-			return err
+			// latch the failure so Close reports it instead of silently succeeding
+			return f.abortWrite(errLocalWriteBuffer(err))
 		}
 		f.tempFileWriter = tmpFile
-		if f.cursorPos != 0 {
-			// if file exists(because cursor position is non-zero), we need to copy the existing s3 file to temp
-			err := f.copyS3ToLocalTempReader(tmpFile)
-			if err != nil {
-				return err
+
+		// If Seek or Read was called before this first Write, any subsequent write should edit the
+		// existing object rather than replace it, so download the existing object into the temp file
+		// first, then reposition to the current cursor. If Write is called first (no prior Seek/Read),
+		// we always overwrite, so there's nothing to copy in.
+		//
+		// This must not be gated on f.cursorPos != 0: Seek(0, io.SeekStart) on an existing object also
+		// needs the copy-in step so the untouched remainder of the object survives the write; only the
+		// *decision* to copy depends on seekCalled/readCalled, not the resulting offset.
+		if f.seekCalled || f.readCalled {
+			if err := f.copyS3ToLocalTempReader(tmpFile); err != nil {
+				return f.cleanupTempFileOnErr(err)
 			}
 
 			// seek to cursorPos
 			if _, err := f.tempFileWriter.Seek(f.cursorPos, 0); err != nil {
-				return err
+				return f.cleanupTempFileOnErr(err)
 			}
 		}
 	}
@@ -791,7 +921,8 @@ func (f *File) initWriters() error {
 		if !f.seekCalled && !f.readCalled {
 			w, err := f.getS3Writer()
 			if err != nil {
-				return err
+				f.streaming = false
+				return f.cleanupTempFileOnErr(err)
 			}
 
 			// Set the reader to the body of the object
@@ -802,35 +933,54 @@ func (f *File) initWriters() error {
 	return nil
 }
 
+// cleanupTempFileOnErr closes and removes the temp file before returning origErr. It guards two
+// call sites that fail after the temp file has already been created: initWriters (a download
+// error, a failed Seek, or getS3Writer rejecting an undersized UploadPartitionSize - callers of a
+// failed Write are not expected to call Close afterward) and Close's own call to tempToS3 for the
+// seek-then-write case (getS3Writer is skipped after a Seek, so the upload, and any
+// UploadPartitionSize validation failure, is deferred until Close). Without this, either failure
+// leaves an open, orphaned temp file on disk since the normal cleanupTempFile call in Close is
+// never reached.
+func (f *File) cleanupTempFileOnErr(origErr error) error {
+	if cleanupErr := f.cleanupTempFile(); cleanupErr != nil {
+		return errors.Join(origErr, cleanupErr)
+	}
+	return origErr
+}
+
 func (f *File) getS3Writer() (*io.PipeWriter, error) {
 	f.s3WriterCompleteCh = make(chan error, 1)
 	pr, pw := io.Pipe()
 
-	client, err := f.Location().FileSystem().(*FileSystem).Client()
+	client, err := f.location.fileSystem.backendClient()
 	if err != nil {
 		return nil, err
 	}
-	uploader := manager.NewUploader(client, withUploadPartitionSize(f.getUploadPartitionSize()))
+	partSize, err := f.resolveUploadPartSize()
+	if err != nil {
+		return nil, err
+	}
+	uploader := transfermanager.New(client, withUploadPartSize(partSize))
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancelFunc = cancel
-	uploadInput := uploadInput(f)
-	uploadInput.Body = pr
+	input := uploadObjectInput(f)
+	input.Body = pr
 
-	go func(input *s3.PutObjectInput) {
+	go func(input *transfermanager.UploadObjectInput) {
 		defer cancel()
-		_, err := uploader.Upload(ctx, input)
+		_, err := uploader.UploadObject(ctx, input)
 		if err != nil {
 			_ = pw.CloseWithError(err)
 		}
 		f.s3WriterCompleteCh <- err
-	}(uploadInput)
+	}(input)
 
 	return pw, nil
 }
 
 func (f *File) getUploadPartitionSize() int64 {
 	partSize := defaultPartitionSize
-	opts := f.Location().FileSystem().(*FileSystem).options
+	opts := f.location.fileSystem.options
 	if opts.UploadPartitionSize != 0 {
 		partSize = opts.UploadPartitionSize
 	}
@@ -840,7 +990,7 @@ func (f *File) getUploadPartitionSize() int64 {
 
 func (f *File) getDownloadPartitionSize() int64 {
 	partSize := defaultPartitionSize
-	opts := f.Location().FileSystem().(*FileSystem).options
+	opts := f.location.fileSystem.options
 	if opts.DownloadPartitionSize != 0 {
 		partSize = opts.DownloadPartitionSize
 	}
@@ -848,14 +998,42 @@ func (f *File) getDownloadPartitionSize() int64 {
 	return partSize
 }
 
-func withDownloadPartitionSize(partSize int64) func(*manager.Downloader) {
-	return func(d *manager.Downloader) {
-		d.PartSize = partSize
+// resolveUploadPartSize resolves the configured upload partition size, rejecting a value below
+// the 5MB minimum S3 enforces for all but the last part of a multipart upload. manager.Uploader
+// rejected this locally; transfermanager.Options carries no such floor, so without this check an
+// undersized value would surface late, as a remote EntityTooSmall error.
+func (f *File) resolveUploadPartSize() (int64, error) {
+	partSize := f.getUploadPartitionSize()
+	if partSize < minUploadPartSize {
+		return 0, fmt.Errorf("upload partition size must be at least %d bytes", minUploadPartSize)
+	}
+
+	return partSize, nil
+}
+
+// withUploadPartSize sets both the per-part size and the multipart threshold to partSize. Setting
+// them equal replicates manager.Uploader's PartSize field, which served both purposes: today's
+// default (32MB) exceeds transfermanager's default MultipartUploadThreshold (16MB), and leaving
+// them apart would silently switch objects between 16MB and 32MB from a single PutObject to a
+// multipart upload, changing the ETag format for anything currently below 32MB.
+func withUploadPartSize(partSize int64) func(*transfermanager.Options) {
+	return func(o *transfermanager.Options) {
+		o.PartSizeBytes = partSize
+		o.MultipartUploadThreshold = partSize
 	}
 }
 
-func withUploadPartitionSize(partSize int64) func(*manager.Uploader) {
-	return func(u *manager.Uploader) {
-		u.PartSize = partSize
+func withDownloadPartSize(partSize int64) func(*transfermanager.Options) {
+	return func(o *transfermanager.Options) {
+		o.PartSizeBytes = partSize
 	}
+}
+
+// disableChecksumValidation preserves manager.Downloader's prior behavior of never requesting a
+// checksum on GetObject. Left at transfermanager's default, DownloadObjectInput.ChecksumMode is
+// implicitly ENABLED on every request; AWS S3 and MinIO accept the added x-amz-checksum-mode
+// header, but an S3-compatible provider that doesn't recognize it could reject the request
+// outright, a regression a purely additive migration like this one shouldn't introduce.
+func disableChecksumValidation(o *transfermanager.Options) {
+	o.DisableChecksumValidation = true
 }

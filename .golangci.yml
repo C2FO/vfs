@@ -1,6 +1,6 @@
 version: "2"
 run:
-  go: "1.24"
+  go: "1.26"
   issues-exit-code: 1
   tests: true
   allow-parallel-runners: false
@@ -16,19 +16,30 @@ linters:
   enable:
     - bodyclose
     - errcheck
+    - errname
+    - errorlint
     - gocritic
     - gocyclo
     - gosec
     - govet
     - ineffassign
+    - intrange
     - lll
     - misspell
+    - modernize
     - nolintlint
+    - perfsprint
+    - prealloc
     - revive
     - staticcheck
+    - tagliatelle
+    - testifylint
     - unconvert
     - unparam
     - unused
+    - usetesting
+    - wastedassign
+    - whitespace
   settings:
     errcheck:
       check-type-assertions: false
@@ -70,7 +81,11 @@ linters:
       min-complexity: 15
     gosec:
       excludes:
-        - G115
+        - G115  # Integer overflow conversion - too many false positives
+        - G117  # Exported field names matching secret patterns (false positives for Options structs)
+        - G101  # Hardcoded credentials detection (false positives in test files with example data)
+        - G703  # Path traversal taint analysis (false positives for legitimate file operations)
+        - G705  # XSS taint analysis (false positives for stdout/stderr output)
     lll:
       line-length: 140
       tab-width: 1
@@ -102,6 +117,11 @@ linters:
       - linters:
           - lll
         source: '^//go:generate '
+      # The backends' tests and RunLocationTests exist to verify the deprecated listing methods keep working until removal.
+      - linters:
+          - staticcheck
+        path: (_test\.go|backend/testsuite/conformance\.go)
+        text: 'SA1019: \(github\.com/c2fo/vfs/v7\.Location\)\.(List|ListByPrefix|ListByRegex) is deprecated'
     paths:
       - docs
       - mocks
