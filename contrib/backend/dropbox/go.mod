@@ -16,3 +16,6 @@ require (
 
 // Exclude old monolithic go-control-plane to avoid ambiguous import with split modules
 exclude github.com/envoyproxy/go-control-plane v0.9.4
+
+// Build against core in this branch until v8 is published: released v7 still requires the removed Location methods.
+replace github.com/c2fo/vfs/v7 => ../../../

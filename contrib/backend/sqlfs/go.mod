@@ -146,3 +146,6 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+// Build against core in this branch until v8 is published: released v7 still requires the removed Location methods.
+replace github.com/c2fo/vfs/v7 => ../../../

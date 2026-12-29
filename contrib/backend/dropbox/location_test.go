@@ -420,55 +420,10 @@ func (s *LocationTestSuite) TestFileSystem() {
 	s.Equal(s.fs, fs)
 }
 
-func (s *LocationTestSuite) TestVolume() {
-	s.Empty(s.location.Volume())
-}
-
 func (s *LocationTestSuite) TestString() {
 	str := s.location.String()
 	s.Contains(str, "dbx://")
 	s.Contains(str, "/test/path/")
-}
-
-func (s *LocationTestSuite) TestChangeDir() {
-	s.Run("Success - changes directory", func() {
-		loc := &Location{
-			fileSystem: s.fs,
-			path:       "/test/path/",
-			authority:  s.location.authority,
-		}
-
-		err := loc.ChangeDir("subdir/")
-		s.Require().NoError(err)
-		s.Contains(loc.Path(), "/test/path/subdir")
-	})
-
-	s.Run("Error - nil location", func() {
-		var loc *Location
-		err := loc.ChangeDir("subdir/")
-		s.Require().Error(err)
-		s.Contains(err.Error(), "non-nil")
-	})
-
-	s.Run("Error - empty path", func() {
-		loc := &Location{
-			fileSystem: s.fs,
-			path:       "/test/path/",
-		}
-		err := loc.ChangeDir("")
-		s.Require().Error(err)
-		s.Contains(err.Error(), "non-empty")
-	})
-
-	s.Run("Error - absolute path", func() {
-		loc := &Location{
-			fileSystem: s.fs,
-			path:       "/test/path/",
-		}
-		err := loc.ChangeDir("/absolute/path/")
-		s.Require().Error(err)
-		s.Contains(err.Error(), "relative")
-	})
 }
 
 func (s *LocationTestSuite) TestListErrors() {

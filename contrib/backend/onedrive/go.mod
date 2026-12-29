@@ -69,3 +69,6 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
+
+// Build against core in this branch until v8 is published: released v7 still requires the removed Location methods.
+replace github.com/c2fo/vfs/v7 => ../../../

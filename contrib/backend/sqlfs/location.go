@@ -87,11 +87,6 @@ func (l *Location) filter(keep func(string) bool) ([]string, error) {
 	return out, nil
 }
 
-// Volume returns the authority as a string.
-//
-// Deprecated: Use Authority instead.
-func (l *Location) Volume() string { return l.Authority().String() }
-
 // Authority returns the namespace authority.
 func (l *Location) Authority() authority.Authority { return l.authority }
 
@@ -123,18 +118,6 @@ func (l *Location) NewLocation(relLocPath string) (vfs.Location, error) {
 		path:       utils.EnsureTrailingSlash(path.Clean(path.Join(l.path, relLocPath))),
 		authority:  l.authority,
 	}, nil
-}
-
-// ChangeDir changes this location to the given relative path.
-//
-// Deprecated: Use NewLocation instead.
-func (l *Location) ChangeDir(relLocPath string) error {
-	newLoc, err := l.NewLocation(relLocPath)
-	if err != nil {
-		return err
-	}
-	*l = *newLoc.(*Location) //nolint:forcetypeassert // NewLocation always returns *Location
-	return nil
 }
 
 // FileSystem returns the filesystem that owns the location.

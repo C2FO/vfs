@@ -84,7 +84,7 @@ func (s *LocationTestSuite) TestPathValidation() {
 	}
 }
 
-func (s *LocationTestSuite) TestDotSegmentsAndChangeDir() {
+func (s *LocationTestSuite) TestDotSegments() {
 	loc, err := s.fs.NewLocation(testNS, "/base/")
 	s.Require().NoError(err)
 
@@ -92,13 +92,12 @@ func (s *LocationTestSuite) TestDotSegmentsAndChangeDir() {
 	s.Require().NoError(err)
 	s.Equal("/base/l1/l3/", nl.Path())
 
-	s.Require().NoError(nl.ChangeDir("../up/")) //nolint:staticcheck // ChangeDir is part of the interface and must work
+	nl, err = nl.NewLocation("../up/")
+	s.Require().NoError(err)
 	s.Equal("/base/l1/up/", nl.Path())
 	s.Equal(testNS, nl.Authority().String())
-	s.Equal(testNS, nl.Volume()) //nolint:staticcheck // Volume is part of the interface and must work
 	s.Same(s.fs, nl.FileSystem())
 	s.Equal(nl.URI(), nl.(*sqlfs.Location).String())
-	s.Require().Error(nl.ChangeDir("")) //nolint:staticcheck // see above
 }
 
 func (s *LocationTestSuite) TestNonASCIINames() {
