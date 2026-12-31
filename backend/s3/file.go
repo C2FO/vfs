@@ -240,16 +240,17 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	}
 
 	if allVersions {
-		objectVersions, err := f.getAllObjectVersions(client)
+		versionIDs, err := f.getAllObjectVersions(client)
 		if err != nil {
 			return utils.WrapDeleteError(err)
 		}
 
-		for idx := range objectVersions.Versions {
+		// Delete markers last: removing a marker first would briefly make older versions visible again.
+		for _, versionID := range versionIDs {
 			if _, err = client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
 				Key:       &f.key,
 				Bucket:    &bucket,
-				VersionId: objectVersions.Versions[idx].VersionId,
+				VersionId: versionID,
 			}); err != nil {
 				return utils.WrapDeleteError(err)
 			}
@@ -593,14 +594,51 @@ func (f *File) String() string {
 /*
 Private helper functions
 */
-func (f *File) getAllObjectVersions(client Client) (*s3.ListObjectVersionsOutput, error) {
-	prefix := utils.RemoveLeadingSlash(f.key)
+// getAllObjectVersions returns the version IDs of the file's versions, followed by those of its delete markers.
+func (f *File) getAllObjectVersions(client Client) ([]*string, error) {
+	key := utils.RemoveLeadingSlash(f.key)
 	bucket := f.Location().Authority().String()
-	objVers, err := client.ListObjectVersions(context.Background(), &s3.ListObjectVersionsInput{
-		Bucket: &bucket,
-		Prefix: &prefix,
-	})
-	return objVers, err
+	input := &s3.ListObjectVersionsInput{Bucket: &bucket, Prefix: &key}
+
+	var versions, markers []*string
+	for {
+		out, err := client.ListObjectVersions(context.Background(), input)
+		if err != nil {
+			return nil, err
+		}
+
+		// Prefix also matches longer names, such as "a.txt.bak" for "a.txt". They are listed after the key itself, so
+		// the first one ends the listing.
+		pastKey := false
+		for i := range out.Versions {
+			if aws.ToString(out.Versions[i].Key) != key {
+				pastKey = true
+				break
+			}
+			versions = append(versions, out.Versions[i].VersionId)
+		}
+		for i := range out.DeleteMarkers {
+			if aws.ToString(out.DeleteMarkers[i].Key) != key {
+				pastKey = true
+				break
+			}
+			markers = append(markers, out.DeleteMarkers[i].VersionId)
+		}
+		if pastKey || !aws.ToBool(out.IsTruncated) {
+			return append(versions, markers...), nil
+		}
+
+		if aws.ToString(out.NextKeyMarker) == aws.ToString(input.KeyMarker) &&
+			aws.ToString(out.NextVersionIdMarker) == aws.ToString(input.VersionIdMarker) {
+			return nil, errors.New("listing object versions returned the same page marker twice")
+		}
+		input = &s3.ListObjectVersionsInput{
+			Bucket:          &bucket,
+			Prefix:          &key,
+			KeyMarker:       out.NextKeyMarker,
+			VersionIdMarker: out.NextVersionIdMarker,
+		}
+	}
 }
 
 func (f *File) getHeadObject() (*s3.HeadObjectOutput, error) {

@@ -282,8 +282,12 @@ func (a *DefaultClient) getBlobVersions(cli *container.Client, blobName string) 
 			return []*string{}, err
 		}
 
-		for i := range listBlob.Segment.BlobItems {
-			versions = append(versions, listBlob.ListBlobsFlatSegmentResponse.Segment.BlobItems[i].VersionID)
+		for _, item := range listBlob.Segment.BlobItems {
+			// Prefix also matches longer names, such as "a.txt.bak" for "a.txt".
+			if item.Name == nil || *item.Name != blobName {
+				continue
+			}
+			versions = append(versions, item.VersionID)
 		}
 	}
 	return versions, nil

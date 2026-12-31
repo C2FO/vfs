@@ -277,6 +277,51 @@ func (ts *fileTestSuite) TestDeleteRemoveAllVersions() {
 	ts.Nil(handles)
 }
 
+func (ts *fileTestSuite) TestDeleteAllVersionsKeepsOtherFiles() {
+	names := []string{
+		"some/path/a.txt",
+		"some/path/a.txt.bak",
+		"some/path/a.txt2",
+		"some/path/a.txt/child",
+	}
+	objects := make(Objects, 0, len(names))
+	for _, name := range names {
+		objects = append(objects, fakestorage.Object{
+			ObjectAttrs: fakestorage.ObjectAttrs{
+				BucketName:      "bucki",
+				Name:            name,
+				ContentType:     "text/plain",
+				ContentEncoding: "utf8",
+			},
+			Content: []byte("hello world!"),
+		})
+	}
+	server := fakestorage.NewServer(objects)
+	defer server.Stop()
+
+	client := server.Client()
+	fs := NewFileSystem(WithClient(client))
+
+	file, err := fs.NewFile("bucki", "/some/path/a.txt")
+	ts.Require().NoError(err)
+
+	handles, err := file.(*File).getObjectGenerationHandles()
+	ts.Require().NoError(err)
+	ts.Len(handles, 1)
+
+	err = file.Delete(delete.WithAllVersions())
+	ts.Require().NoError(err)
+
+	for _, name := range names {
+		exists := objectExists(ts.T().Context(), client.Bucket("bucki"), name)
+		if name == "some/path/a.txt" {
+			ts.False(exists)
+		} else {
+			ts.True(exists)
+		}
+	}
+}
+
 func (ts *fileTestSuite) TestWrite() {
 	contents := "hello world!"
 	bucketName := "bucki"

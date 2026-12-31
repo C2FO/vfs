@@ -274,9 +274,11 @@ func TestDefaultClient_DeleteAllVersions(t *testing.T) {
         <EnumerationResults>
             <Blobs>
                 <Blob>
+                    <Name>test.txt</Name>
                     <VersionId>1</VersionId>
                 </Blob>
                 <Blob>
+                    <Name>test.txt</Name>
                     <VersionId>2</VersionId>
                 </Blob>
             </Blobs>
@@ -301,6 +303,53 @@ func TestDefaultClient_DeleteAllVersions(t *testing.T) {
 	// Test the DeleteAllVersions method
 	err = client.DeleteAllVersions(f)
 	require.NoError(t, err)
+}
+
+func TestDefaultClient_DeleteAllVersionsKeepsOtherBlobs(t *testing.T) {
+	const versionsXML = `<?xml version="1.0" encoding="utf-8"?>
+        <EnumerationResults>
+            <Blobs>
+                <Blob>
+                    <Name>test.txt</Name>
+                    <VersionId>1</VersionId>
+                </Blob>
+                <Blob>
+                    <Name>test.txt</Name>
+                    <VersionId>2</VersionId>
+                </Blob>
+                <Blob>
+                    <Name>test.txt.bak</Name>
+                    <VersionId>3</VersionId>
+                </Blob>
+            </Blobs>
+        </EnumerationResults>`
+
+	var mu sync.Mutex
+	var deleted []string
+	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = w.Write([]byte(versionsXML))
+		case http.MethodDelete:
+			mu.Lock()
+			deleted = append(deleted, r.URL.Query().Get("versionid"))
+			mu.Unlock()
+			w.WriteHeader(http.StatusAccepted)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer mockServer.Close()
+
+	client := &DefaultClient{serviceURL: mustParseURL(mockServer.URL), credential: nil}
+	f, err := NewFileSystem().NewFile("test-container", "/test.txt")
+	require.NoError(t, err)
+	require.NoError(t, client.DeleteAllVersions(f))
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{"1", "2"}, deleted)
 }
 
 func TestDefaultClient_UploadStream_SinglePut(t *testing.T) {
