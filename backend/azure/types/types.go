@@ -4,7 +4,7 @@ package types
 import (
 	"io"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // The Client interface contains methods that perform specific operations to Azure Blob Storage.  This interface is

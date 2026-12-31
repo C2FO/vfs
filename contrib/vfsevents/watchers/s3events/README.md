@@ -4,13 +4,13 @@
 
 ## Installation
 
-The `s3events` package is part of the `github.com/c2fo/vfs/contrib/vfsevents` module. To install it, use the following command:
+The `s3events` package is part of the `github.com/c2fo/vfs/contrib/vfsevents/v2` module. To install it, use the following command:
 
 ```bash
-go get github.com/c2fo/vfs/contrib/vfsevents
+go get github.com/c2fo/vfs/contrib/vfsevents/v2
 ```
 
-Then import `github.com/c2fo/vfs/contrib/vfsevents/watchers/s3events`.
+Then import `github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/s3events`.
 
 ## Usage
 
@@ -27,8 +27,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/c2fo/vfs/contrib/vfsevents"
-	"github.com/c2fo/vfs/contrib/vfsevents/watchers/s3events"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/s3events"
 )
 
 func main() {

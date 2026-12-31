@@ -8,7 +8,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 	mock "github.com/stretchr/testify/mock"
 )
 

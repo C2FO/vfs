@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7/backend/sftp/mocks"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8/backend/sftp/mocks"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 type locationTestSuite struct {

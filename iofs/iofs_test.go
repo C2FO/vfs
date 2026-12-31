@@ -20,12 +20,12 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	vfsos "github.com/c2fo/vfs/v7/backend/os"
-	"github.com/c2fo/vfs/v7/iofs"
-	"github.com/c2fo/vfs/v7/mocks"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	vfsos "github.com/c2fo/vfs/v8/backend/os"
+	"github.com/c2fo/vfs/v8/iofs"
+	"github.com/c2fo/vfs/v8/mocks"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 var tree = map[string]string{

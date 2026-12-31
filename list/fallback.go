@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // fallback lists a location that has no native listing, using its List and ListByPrefix methods. It yields files only.

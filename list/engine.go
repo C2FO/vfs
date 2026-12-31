@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // window is the part of a Query that both engines apply themselves: which entries lie inside the requested prefix,

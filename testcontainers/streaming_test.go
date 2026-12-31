@@ -8,13 +8,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/azure"
-	"github.com/c2fo/vfs/v7/backend/gs"
-	"github.com/c2fo/vfs/v7/backend/s3"
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/options/newfile"
-	"github.com/c2fo/vfs/v7/vfssimple"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/azure"
+	"github.com/c2fo/vfs/v8/backend/gs"
+	"github.com/c2fo/vfs/v8/backend/s3"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/options/newfile"
+	"github.com/c2fo/vfs/v8/vfssimple"
 )
 
 // objectTargets returns the targets whose backends stage writes in a local temp file (s3, gs, and az).

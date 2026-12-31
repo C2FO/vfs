@@ -19,13 +19,13 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/s3/mocks"
-	vfsmocks "github.com/c2fo/vfs/v7/mocks"
-	"github.com/c2fo/vfs/v7/options/delete"
-	"github.com/c2fo/vfs/v7/options/newfile"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/s3/mocks"
+	vfsmocks "github.com/c2fo/vfs/v8/mocks"
+	"github.com/c2fo/vfs/v8/options/delete"
+	"github.com/c2fo/vfs/v8/options/newfile"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 type fileTestSuite struct {

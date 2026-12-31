@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/azure/mocks"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/azure/mocks"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 type LocationTestSuite struct {

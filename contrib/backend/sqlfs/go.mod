@@ -3,7 +3,7 @@ module github.com/c2fo/vfs/contrib/backend/sqlfs
 go 1.26.7
 
 require (
-	github.com/c2fo/vfs/v7 v7.33.1
+	github.com/c2fo/vfs/v8 v8.0.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.44.0
@@ -147,5 +147,4 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-// Build against core in this branch until v8 is published: released v7 still requires the removed Location methods.
-replace github.com/c2fo/vfs/v7 => ../../../
+replace github.com/c2fo/vfs/v8 => ../../..

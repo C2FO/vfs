@@ -17,8 +17,8 @@ Community backends are **not** automatically registered. You must explicitly imp
 
 ```go
 import (
-    "github.com/c2fo/vfs/v7/vfssimple"
-    _ "github.com/c2fo/vfs/contrib/backend/dropbox"  // registers dbx:// scheme
+    "github.com/c2fo/vfs/v8/vfssimple"
+    _ "github.com/c2fo/vfs/contrib/backend/dropbox/v2"  // registers dbx:// scheme
     _ "github.com/c2fo/vfs/contrib/backend/gdrive"   // registers gdrive:// scheme
     _ "github.com/c2fo/vfs/contrib/backend/onedrive" // registers onedrive:// scheme
 )
@@ -74,7 +74,7 @@ module github.com/c2fo/vfs/contrib/backend/yourbackend
 go 1.26.7  // same go directive as core VFS
 
 require (
-    github.com/c2fo/vfs/v7 v7.32.2  // a published core VFS version
+    github.com/c2fo/vfs/v8 v8.0.0  // a published core VFS version
     // ... your backend's dependencies
 )
 ```
@@ -126,7 +126,7 @@ package yourbackend
 import (
     "os"
     "testing"
-    "github.com/c2fo/vfs/v7/backend/testsuite"
+    "github.com/c2fo/vfs/v8/backend/testsuite"
 )
 
 func TestConformance(t *testing.T) {

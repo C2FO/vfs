@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - **BREAKING CHANGE**: Removed the deprecated `Volume` and `ChangeDir` methods from the `vfs.Location` interface and all core backends. Use `Authority().String()` instead of `Volume()`, and `NewLocation()` instead of `ChangeDir()` ([#236](https://github.com/C2FO/vfs/issues/236), [#260](https://github.com/C2FO/vfs/pull/260)).
 
+### Changed
+- **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/v8`. Update imports from `github.com/c2fo/vfs/v7`.
+
+### Fixed
+- CI workflows now run on pull requests that target the `v8` branch.
+- CHANGELOG validation in CI now compares against the pull request's base branch instead of always comparing against `main`.
+
+### Documentation
+- Documented that versions tagged from the `v8` development branch must be prereleases.
+
 ## [[v7.41.0](https://github.com/C2FO/vfs/releases/tag/v7.41.0)] - 2026-12-10
 ### Security
 - Updated indirect dependency `github.com/klauspost/compress` from v1.19.2 to v1.20.2 in `testcontainers` to resolve GHSA-fpmh-frq8-7rj8 ([#425](https://github.com/C2FO/vfs/pull/425)).

@@ -2,10 +2,10 @@
 //
 // # Usage
 //
-// Rely on github.com/c2fo/vfs/v7/backend
+// Rely on github.com/c2fo/vfs/v8/backend
 //
 //	import(
-//	    "github.com/c2fo/vfs/v7/backend"
+//	    "github.com/c2fo/vfs/v8/backend"
 //	    "github.com/c2fo/vfs/contrib/backend/gdrive"
 //	)
 //

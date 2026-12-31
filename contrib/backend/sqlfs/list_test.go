@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/c2fo/vfs/contrib/backend/sqlfs"
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // ListEntriesTestSuite checks the native listing on SQLite. The Postgres integration tests repeat the ordering checks

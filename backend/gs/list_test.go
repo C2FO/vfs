@@ -19,9 +19,9 @@ import (
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/api/option"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // countingTransport records the object-list requests that reach the server, and can answer them with a failure.

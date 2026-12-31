@@ -13,9 +13,9 @@ import (
 	"github.com/fsouza/fake-gcs-server/fakestorage"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7/options/delete"
-	"github.com/c2fo/vfs/v7/options/newfile"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8/options/delete"
+	"github.com/c2fo/vfs/v8/options/newfile"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 type fileTestSuite struct {

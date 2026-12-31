@@ -15,7 +15,7 @@ A Virtual File System (VFS) backend implementation for Dropbox using the [unoffi
 ## Installation
 
 ```bash
-go get github.com/c2fo/vfs/contrib/backend/dropbox
+go get github.com/c2fo/vfs/contrib/backend/dropbox/v2
 ```
 
 ## Quick Start
@@ -26,8 +26,8 @@ go get github.com/c2fo/vfs/contrib/backend/dropbox
 package main
 
 import (
-    "github.com/c2fo/vfs/v7/backend"
-    "github.com/c2fo/vfs/contrib/backend/dropbox"
+    "github.com/c2fo/vfs/v8/backend"
+    "github.com/c2fo/vfs/contrib/backend/dropbox/v2"
 )
 
 func main() {
@@ -64,7 +64,7 @@ import (
     "fmt"
     "os"
 
-    "github.com/c2fo/vfs/contrib/backend/dropbox"
+    "github.com/c2fo/vfs/contrib/backend/dropbox/v2"
 )
 
 func main() {
@@ -228,7 +228,7 @@ func handleCallback(w http.ResponseWriter, r *http.Request) {
 
 ```go
 import (
-    "github.com/c2fo/vfs/contrib/backend/dropbox"
+    "github.com/c2fo/vfs/contrib/backend/dropbox/v2"
 )
 
 // Retrieve user's token from your storage

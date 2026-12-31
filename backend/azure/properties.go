@@ -1,6 +1,6 @@
 package azure
 
-import "github.com/c2fo/vfs/v7/backend/azure/types"
+import "github.com/c2fo/vfs/v8/backend/azure/types"
 
 type BlobProperties = types.BlobProperties
 

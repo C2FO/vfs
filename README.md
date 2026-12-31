@@ -1,7 +1,7 @@
 <img src="logo.jpg" width="800">
 
 [![GitHub tag](https://img.shields.io/github/tag/c2fo/vfs.svg?style=flat)](https://github.com/c2fo/vfs/releases)
-[![GoDoc](https://pkg.go.dev/badge/github.com/c2fo/vfs/v7?utm_source=godoc)](https://pkg.go.dev/github.com/c2fo/vfs/v7)
+[![GoDoc](https://pkg.go.dev/badge/github.com/c2fo/vfs/v8?utm_source=godoc)](https://pkg.go.dev/github.com/c2fo/vfs/v8)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.md)
 [![Mentioned in Awesome Go](https://awesome.re/mentioned-badge.svg)](https://github.com/avelino/awesome-go)
 [![Last Commit](https://img.shields.io/github/last-commit/c2fo/vfs)](https://github.com/c2fo/vfs/commits/main)
@@ -17,15 +17,15 @@ abstract backend details. This allows you to:
 * Simplify environment-agnostic development by keeping most logic backend-agnostic.
 * Plug in or mock storage functionality to facilitate testing and modular application design.
 
-By focusing on *[FileSystem](https://pkg.go.dev/github.com/c2fo/vfs/v7#FileSystem)*,
-*[Location](https://pkg.go.dev/github.com/c2fo/vfs/v7#Location)*, and
-*[File](https://pkg.go.dev/github.com/c2fo/vfs/v7#File)* interfaces, you can build reusable flows for file operations without
+By focusing on *[FileSystem](https://pkg.go.dev/github.com/c2fo/vfs/v8#FileSystem)*,
+*[Location](https://pkg.go.dev/github.com/c2fo/vfs/v8#Location)*, and
+*[File](https://pkg.go.dev/github.com/c2fo/vfs/v8#File)* interfaces, you can build reusable flows for file operations without
 needing to deeply understand each backend's specific APIs. Users can add or swap backends as needed, providing flexibility
 for hybrid or evolving storage requirements.
 
 ## Installation
 ```bash
-go get github.com/c2fo/vfs/v7
+go get github.com/c2fo/vfs/v8
 ```
 
 ## Quick Start
@@ -39,8 +39,8 @@ import (
     "io"
     "log"
 
-    "github.com/c2fo/vfs/v7"
-    "github.com/c2fo/vfs/v7/vfssimple"
+    "github.com/c2fo/vfs/v8"
+    "github.com/c2fo/vfs/v8/vfssimple"
 )
 
 func main() {
@@ -122,7 +122,7 @@ fs := s3.NewFileSystem(s3.WithOptions(s3.Options{DisableWriteBuffer: true}))  //
 With the buffer off, bytes stream straight to the object and are committed on `Close`, as before. `Seek` or `Read` after `Write`, and `Write` after `Seek` or `Read`, return `vfs.ErrWriteBufferDisabled` until `Close`. A file can opt back in with `newfile.WithWriteBuffer()`; when both options are passed the last one wins. Other backends ignore these options. Copies and moves into `s3`, `gs`, or `azure` from another backend, and `s3` and `azure` `Touch`, never use a temp file.
 
 ## Advanced Usage
-* See the [GoDoc](https://pkg.go.dev/github.com/c2fo/vfs/v7) for deeper technical details, backend-specific options, and additional APIs.
+* See the [GoDoc](https://pkg.go.dev/github.com/c2fo/vfs/v8) for deeper technical details, backend-specific options, and additional APIs.
 * Specialized operations like copying between S3 locations or advanced configs (e.g. Azure credentials) are documented in each backend doc.
 
 The pages in `docs/` are generated from the Go doc comments with `make docs`:
@@ -182,12 +182,19 @@ will be added to v7.
 
 `v8` is under development on the `v8` branch.
 
+#### Import Paths
+
+- Replace `github.com/c2fo/vfs/v7` with `github.com/c2fo/vfs/v8`.
+- The `dropbox`, `lockfile` and `vfsevents` contrib modules move to `/v2`, e.g. `github.com/c2fo/vfs/contrib/lockfile/v2`.
+  The `gdrive`, `onedrive` and `sqlfs` paths are unchanged.
+
 #### All Backends
 
 The deprecated `Volume()` and `ChangeDir()` methods have been removed from the `vfs.Location` interface and from every
 backend, including the contrib backends. See [#236](https://github.com/C2FO/vfs/issues/236).
 
-- Replace `loc.Volume()` with `loc.Authority().String()`.
+- Replace `loc.Volume()` with `loc.Authority().String()`. For the `os` backend on Windows, `Volume()` returned the drive
+  letter (`C:`), but the authority is empty. The drive letter is part of `loc.Path()`, e.g. `/C:/path/to/`.
 - Replace `loc.ChangeDir(relPath)` with `loc.NewLocation(relPath)`. `NewLocation` returns a new location and leaves the
   original unchanged, so assign the result:
 

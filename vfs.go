@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 // FileSystem represents a file system with any authentication accounted for.
@@ -90,7 +90,7 @@ type Location interface {
 	// For example:
 	// 	 sftp//bob@acme.com/path/to/file.txt, Authority.String() would return "bob@acme.com".
 	//   s3://my-bucket/path/to/file.txt,     Authority.String() would return "my-bucket".
-	//   file://C/path/to/file.txt,           Authority.String() would return "C".
+	//   file:///C:/path/to/file.txt,         Authority.String() would return "" (a drive letter is part of the path).
 	//   mem://my-namespace/path/to/file.txt, Authority.String() would return "my-namespace".
 	Authority() authority.Authority
 

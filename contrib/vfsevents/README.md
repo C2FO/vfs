@@ -9,7 +9,7 @@ Monitoring file changes is a common requirement in many applications, such as sy
 ## Installation
 
 ```bash
-go get github.com/c2fo/vfs/contrib/vfsevents
+go get github.com/c2fo/vfs/contrib/vfsevents/v2
 ```
 
 ## Interface
@@ -183,9 +183,9 @@ import (
     "strings"
     "time"
 
-    "github.com/c2fo/vfs/contrib/vfsevents"
-    "github.com/c2fo/vfs/contrib/vfsevents/watchers/fsnotify"
-    "github.com/c2fo/vfs/v7/vfssimple"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/fsnotify"
+    "github.com/c2fo/vfs/v8/vfssimple"
 )
 
 func main() {
@@ -253,9 +253,9 @@ import (
     "log"
     "time"
 
-    "github.com/c2fo/vfs/contrib/vfsevents"
-    "github.com/c2fo/vfs/contrib/vfsevents/watchers/vfspoller"
-    "github.com/c2fo/vfs/v7/vfssimple"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/vfspoller"
+    "github.com/c2fo/vfs/v8/vfssimple"
 )
 
 func main() {
@@ -319,8 +319,8 @@ import (
     "fmt"
     "log"
 
-    "github.com/c2fo/vfs/contrib/vfsevents"
-    "github.com/c2fo/vfs/contrib/vfsevents/watchers/s3events"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/s3events"
 )
 
 func main() {
@@ -369,8 +369,8 @@ import (
     "fmt"
     "log"
 
-    "github.com/c2fo/vfs/contrib/vfsevents"
-    "github.com/c2fo/vfs/contrib/vfsevents/watchers/gcsevents"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/gcsevents"
 )
 
 func main() {

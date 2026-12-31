@@ -12,7 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/c2fo/vfs/contrib/backend/sqlfs"
-	"github.com/c2fo/vfs/v7/backend"
+	"github.com/c2fo/vfs/v8/backend"
 )
 
 func newExampleFS() (*sqlfs.FileSystem, func()) {

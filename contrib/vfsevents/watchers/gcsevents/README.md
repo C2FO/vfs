@@ -64,8 +64,8 @@ import (
     "fmt"
     "log"
 
-    "github.com/c2fo/vfs/contrib/vfsevents"
-    "github.com/c2fo/vfs/contrib/vfsevents/watchers/gcsevents"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/gcsevents"
 )
 
 func main() {

@@ -1,6 +1,6 @@
 package os
 
-import "github.com/c2fo/vfs/v7/options"
+import "github.com/c2fo/vfs/v8/options"
 
 // WithTempDir specifies a custom directory for intermediate temporary files used during write operations.
 // This is useful when the system temp directory is on a different device/volume than the target file,

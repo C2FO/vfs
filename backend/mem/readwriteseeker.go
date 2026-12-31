@@ -4,7 +4,7 @@ import (
 	"io"
 	"math"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // ReadWriteSeeker is a custom type that implements io.ReadWriteSeeker.

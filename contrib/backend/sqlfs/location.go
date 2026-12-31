@@ -7,10 +7,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 var errLocationRequired = errors.New("non-nil sqlfs.Location pointer is required")

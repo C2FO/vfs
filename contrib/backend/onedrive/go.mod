@@ -5,7 +5,7 @@ go 1.26.7
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.23.3
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
-	github.com/c2fo/vfs/v7 v7.33.1
+	github.com/c2fo/vfs/v8 v8.0.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.44.0
 )
@@ -70,5 +70,4 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 )
 
-// Build against core in this branch until v8 is published: released v7 still requires the removed Location methods.
-replace github.com/c2fo/vfs/v7 => ../../../
+replace github.com/c2fo/vfs/v8 => ../../..

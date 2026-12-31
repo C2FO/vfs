@@ -14,9 +14,9 @@ import (
 
 	"github.com/c2fo/vfs/contrib/backend/gdrive/mocks"
 	"github.com/c2fo/vfs/contrib/backend/gdrive/types"
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // ListEntriesTestSuite checks the native listing against the in-process fake Drive.

@@ -14,11 +14,11 @@ import (
 	"github.com/fsouza/fake-gcs-server/fakestorage"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/options/newfile"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/options/newfile"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 const (

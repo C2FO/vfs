@@ -11,10 +11,10 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 // Scheme is the URI scheme served by this backend.

@@ -1,6 +1,6 @@
 /*
 Package testcontainers runs the canonical VFS backend conformance and IO test
-suites (from github.com/c2fo/vfs/v7/backend/testsuite) against real backend
+suites (from github.com/c2fo/vfs/v8/backend/testsuite) against real backend
 servers spun up as disposable Docker containers.
 
 Unlike the manual integration suite in backend/testsuite (driven by the

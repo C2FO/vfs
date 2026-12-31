@@ -38,16 +38,20 @@ What we needed/wanted was the following(and more):
 
 # Install
 
-	go get github.com/c2fo/vfs/v7
+	go get github.com/c2fo/vfs/v8
 
 # Upgrading
 
 # Upgrading from v7 to v8
 
+Replace github.com/c2fo/vfs/v7 with github.com/c2fo/vfs/v8 in imports. The dropbox, lockfile and vfsevents contrib
+modules move to /v2.
+
 The deprecated Volume() and ChangeDir() methods have been removed from the Location interface and from every backend,
 including the contrib backends. See https://github.com/C2FO/vfs/issues/236.
 
-  - Replace loc.Volume() with loc.Authority().String().
+  - Replace loc.Volume() with loc.Authority().String(). For the os backend on Windows, Volume() returned the drive letter,
+    but the authority is empty. The drive letter is part of loc.Path().
 
   - Replace loc.ChangeDir(relPath) with loc.NewLocation(relPath). NewLocation returns a new location and leaves the
     original unchanged, so assign the result.

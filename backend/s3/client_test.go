@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7/backend/s3/mocks"
+	"github.com/c2fo/vfs/v8/backend/s3/mocks"
 )
 
 type clientTestSuite struct {

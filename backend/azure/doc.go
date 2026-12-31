@@ -3,11 +3,11 @@ Package azure Microsoft Azure Blob Storage VFS Implementation
 
 # Usage
 
-Rely on github.com/c2fo/vfs/v7/backend
+Rely on github.com/c2fo/vfs/v8/backend
 
 	import(
-	    "github.com/c2fo/vfs/v7/backend"
-	    "github.com/c2fo/vfs/v7/backend/azure"
+	    "github.com/c2fo/vfs/v8/backend"
+	    "github.com/c2fo/vfs/v8/backend/azure"
 	)
 
 	func UseFs() error {
@@ -17,7 +17,7 @@ Rely on github.com/c2fo/vfs/v7/backend
 
 Or call directly:
 
-	import "github.com/c2fo/vfs/v7/backend/azure"
+	import "github.com/c2fo/vfs/v8/backend/azure"
 
 	func DoSomething() {
 	    fs := azure.NewFileSystem()

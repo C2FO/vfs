@@ -5,7 +5,7 @@
 # delete
 
 ```go
-import "github.com/c2fo/vfs/v7/options/delete"
+import "github.com/c2fo/vfs/v8/options/delete"
 ```
 
 Package delete provides options for deleting files and directories in a virtual filesystem.

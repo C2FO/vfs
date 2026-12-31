@@ -11,7 +11,7 @@
 //
 //	import (
 //	    "testing"
-//	    "github.com/c2fo/vfs/v7/backend/testsuite"
+//	    "github.com/c2fo/vfs/v8/backend/testsuite"
 //	)
 //
 //	func TestConformance(t *testing.T) {
@@ -35,8 +35,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 // ConformanceOptions configures conformance test behavior

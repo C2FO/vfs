@@ -1,8 +1,8 @@
 package ftp
 
 import (
-	"github.com/c2fo/vfs/v7/backend/ftp/types"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/backend/ftp/types"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 const (

@@ -9,8 +9,8 @@ import (
 
 	_ftp "github.com/jlaffaye/ftp"
 
-	"github.com/c2fo/vfs/v7/backend/ftp/types"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8/backend/ftp/types"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 type dataConn struct {

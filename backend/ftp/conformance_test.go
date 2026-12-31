@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/c2fo/vfs/v7/backend/testsuite"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
 )
 
 // TestConformance runs the VFS conformance test suite against the FTP backend.

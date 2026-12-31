@@ -7,7 +7,7 @@ package mocks
 import (
 	"time"
 
-	"github.com/c2fo/vfs/v7/backend/ftp/types"
+	"github.com/c2fo/vfs/v8/backend/ftp/types"
 	"github.com/jlaffaye/ftp"
 	mock "github.com/stretchr/testify/mock"
 )

@@ -14,11 +14,11 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	_os "github.com/c2fo/vfs/v7/backend/os"
-	"github.com/c2fo/vfs/v7/mocks"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	_os "github.com/c2fo/vfs/v8/backend/os"
+	"github.com/c2fo/vfs/v8/mocks"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 /**********************************
