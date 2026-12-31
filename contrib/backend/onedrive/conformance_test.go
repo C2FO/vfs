@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7/backend/testsuite"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // TestConformance runs the shared VFS conformance and IO suites against a real OneDrive. It is

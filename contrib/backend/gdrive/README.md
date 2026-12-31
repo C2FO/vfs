@@ -44,7 +44,7 @@ Through `vfssimple` (import the package for its registration side effect and set
 ```go
 import (
     _ "github.com/c2fo/vfs/contrib/backend/gdrive"
-    "github.com/c2fo/vfs/v7/vfssimple"
+    "github.com/c2fo/vfs/v8/vfssimple"
 )
 
 f, err := vfssimple.NewFile("gdrive:///Reports/2026/summary.txt")

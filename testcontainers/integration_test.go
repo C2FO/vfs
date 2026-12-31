@@ -17,13 +17,13 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/ftp"
-	ftptypes "github.com/c2fo/vfs/v7/backend/ftp/types"
-	"github.com/c2fo/vfs/v7/backend/sftp"
-	"github.com/c2fo/vfs/v7/backend/testsuite"
-	"github.com/c2fo/vfs/v7/iofs"
-	"github.com/c2fo/vfs/v7/vfssimple"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/ftp"
+	ftptypes "github.com/c2fo/vfs/v8/backend/ftp/types"
+	"github.com/c2fo/vfs/v8/backend/sftp"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
+	"github.com/c2fo/vfs/v8/iofs"
+	"github.com/c2fo/vfs/v8/vfssimple"
 )
 
 // backendTarget is a single provisioned backend to run the shared suites

@@ -5,7 +5,7 @@
 # backend
 
 ```go
-import "github.com/c2fo/vfs/v7/backend"
+import "github.com/c2fo/vfs/v8/backend"
 ```
 
 Package backend provides a means of allowing backend file systems to self\-register on load via an init\(\) call to backend.Register\("some name", vfs.FileSystem\)
@@ -17,9 +17,9 @@ package main
 
 // import backend and each backend you intend to use
 import(
-    "github.com/c2fo/vfs/v7/backend"
-    "github.com/c2fo/vfs/v7/backend/os"
-    "github.com/c2fo/vfs/v7/backend/s3"
+    "github.com/c2fo/vfs/v8/backend"
+    "github.com/c2fo/vfs/v8/backend/os"
+    "github.com/c2fo/vfs/v8/backend/s3"
 )
 
 func main() {
@@ -41,7 +41,7 @@ func main() {
 }
 ```
 
-To load every core backend at once, import github.com/c2fo/vfs/v7/backend/all.
+To load every core backend at once, import github.com/c2fo/vfs/v8/backend/all.
 
 ### Development
 
@@ -52,8 +52,8 @@ package myexoticfilesystem
 
 import(
     ...
-    "github.com/c2fo/vfs/v7"
-    "github.com/c2fo/vfs/v7/backend"
+    "github.com/c2fo/vfs/v8"
+    "github.com/c2fo/vfs/v8/backend"
 )
 
 const Scheme = "exfs"
@@ -73,7 +73,7 @@ Then to use it in some other package:
 package main
 
 import(
-    "github.com/c2fo/vfs/v7/backend"
+    "github.com/c2fo/vfs/v8/backend"
     "github.com/acme/myexoticfilesystem"
 )
 
@@ -87,7 +87,7 @@ func useNewBackend() error {
 
 ### Testing a Backend
 
-To verify your backend implementation is correct, run the shared conformance suites from github.com/c2fo/vfs/v7/backend/testsuite against it:
+To verify your backend implementation is correct, run the shared conformance suites from github.com/c2fo/vfs/v8/backend/testsuite against it:
 
 ```
 //go:build vfsintegration
@@ -97,7 +97,7 @@ package myexoticfilesystem
 import (
     "testing"
 
-    "github.com/c2fo/vfs/v7/backend/testsuite"
+    "github.com/c2fo/vfs/v8/backend/testsuite"
 )
 
 func TestConformance(t *testing.T) {

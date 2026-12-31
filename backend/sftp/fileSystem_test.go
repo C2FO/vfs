@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/sftp/mocks"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/sftp/mocks"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 // TestMain raises the default auto-disconnect duration for the whole test

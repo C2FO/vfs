@@ -5,7 +5,7 @@
 # list
 
 ```go
-import "github.com/c2fo/vfs/v7/list"
+import "github.com/c2fo/vfs/v8/list"
 ```
 
 Package list streams the contents of a vfs.Location as vfs.Entry values, identically on every backend.
@@ -100,10 +100,10 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // reportsLocation returns an in-memory location holding a few files.
@@ -216,9 +216,9 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 // reportsLocation returns an in-memory location holding a few files.
@@ -332,9 +332,9 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 // reportsLocation returns an in-memory location holding a few files.
@@ -397,9 +397,9 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 func archiveLocation() vfs.Location {
@@ -521,9 +521,9 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 // reportsLocation returns an in-memory location holding a few files.
@@ -672,9 +672,9 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 func archiveLocation() vfs.Location {

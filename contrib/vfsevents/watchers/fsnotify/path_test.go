@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7/vfssimple"
+	"github.com/c2fo/vfs/v8/vfssimple"
 )
 
 // TestVfsPathToNativeOS covers the VFS-path -> native-OS-path conversion used before handing a

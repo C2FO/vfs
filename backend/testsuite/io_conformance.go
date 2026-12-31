@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // ReadWriteSeekCloseURINamer interface for IO testing

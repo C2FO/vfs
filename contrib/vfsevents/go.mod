@@ -1,4 +1,4 @@
-module github.com/c2fo/vfs/contrib/vfsevents
+module github.com/c2fo/vfs/contrib/vfsevents/v2
 
 go 1.26.7
 
@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.45.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.1
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.48.1
-	github.com/c2fo/vfs/v7 v7.33.1
+	github.com/c2fo/vfs/v8 v8.0.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/stretchr/testify v1.12.1
 )
@@ -95,3 +95,5 @@ require (
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
+
+replace github.com/c2fo/vfs/v8 => ../..

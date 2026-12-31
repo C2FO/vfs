@@ -8,8 +8,8 @@ import (
 	"context"
 	"iter"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/options"
 	mock "github.com/stretchr/testify/mock"
 )
 

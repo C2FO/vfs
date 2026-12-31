@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
 )
 
 // readerAt wraps a real file so that it also implements io.ReaderAt, which no core backend's file does.

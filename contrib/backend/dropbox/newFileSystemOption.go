@@ -1,7 +1,7 @@
 package dropbox
 
 import (
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 const (

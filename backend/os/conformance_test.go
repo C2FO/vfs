@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/testsuite"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
 )
 
 // TestConformance runs the VFS conformance test suite against the OS (local filesystem) backend.

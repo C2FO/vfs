@@ -25,7 +25,7 @@ Each backend can create its own integration test file that imports and runs the 
 	import (
 	    "os"
 	    "testing"
-	    "github.com/c2fo/vfs/v7/backend/testsuite"
+	    "github.com/c2fo/vfs/v8/backend/testsuite"
 	)
 
 	func TestConformance(t *testing.T) {

@@ -5,7 +5,7 @@
 # options
 
 ```go
-import "github.com/c2fo/vfs/v7/options"
+import "github.com/c2fo/vfs/v8/options"
 ```
 
 Package options provides a set of interfaces and functions to define and apply options for file systems.

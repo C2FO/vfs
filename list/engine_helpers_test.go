@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 // result is one value yielded by a listing.

@@ -15,11 +15,11 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/ftp/mocks"
-	"github.com/c2fo/vfs/v7/backend/ftp/types"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/ftp/mocks"
+	"github.com/c2fo/vfs/v8/backend/ftp/types"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 type fileTestSuite struct {

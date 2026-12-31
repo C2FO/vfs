@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // maxStalledPages is how many consecutive pages without progress FlatKeys tolerates before it gives up, so a backend

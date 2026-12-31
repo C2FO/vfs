@@ -2,7 +2,7 @@ module github.com/c2fo/vfs/testcontainers
 
 go 1.26.7
 
-replace github.com/c2fo/vfs/v7 => ../
+replace github.com/c2fo/vfs/v8 => ../
 
 require (
 	cloud.google.com/go/storage v1.66.0
@@ -11,7 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.1
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.109.1
-	github.com/c2fo/vfs/v7 v7.27.0
+	github.com/c2fo/vfs/v8 v8.0.0
 	github.com/moby/moby/api v1.55.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.44.0

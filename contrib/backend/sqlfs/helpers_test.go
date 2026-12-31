@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c2fo/vfs/contrib/backend/sqlfs"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // sqliteDSN returns a DSN for a fresh SQLite database file with the pragmas recommended in the README.

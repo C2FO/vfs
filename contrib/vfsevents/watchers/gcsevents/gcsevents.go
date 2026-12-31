@@ -13,7 +13,7 @@ import (
 
 	"cloud.google.com/go/pubsub/v2"
 
-	"github.com/c2fo/vfs/contrib/vfsevents"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2"
 )
 
 const (

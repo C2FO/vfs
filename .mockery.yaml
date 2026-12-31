@@ -4,18 +4,18 @@ filename: '{{.InterfaceName}}.go'
 pkgname: mocks
 template: testify
 packages:
-  github.com/c2fo/vfs/v7:
+  github.com/c2fo/vfs/v8:
     config:
       all: true
-  github.com/c2fo/vfs/v7/backend/azure/types:
+  github.com/c2fo/vfs/v8/backend/azure/types:
     config:
       all: true
       dir: backend/azure/mocks
-  github.com/c2fo/vfs/v7/backend/ftp/types:
+  github.com/c2fo/vfs/v8/backend/ftp/types:
     config:
       all: true
       dir: backend/ftp/mocks
-  github.com/c2fo/vfs/v7/backend/s3:
+  github.com/c2fo/vfs/v8/backend/s3:
     config:
       all: true
     interfaces:
@@ -24,11 +24,11 @@ packages:
         config:
           structname: BackendClient
           filename: BackendClient.go
-  github.com/c2fo/vfs/v7/backend/sftp:
+  github.com/c2fo/vfs/v8/backend/sftp:
     interfaces:
       Client: {}
       ReadWriteSeekCloser: {}
-  github.com/c2fo/vfs/v7/contrib/backend/dropbox:
+  github.com/c2fo/vfs/v8/contrib/backend/dropbox:
     interfaces:
       Client: {}
   io/fs:

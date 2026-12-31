@@ -11,8 +11,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7/backend"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/backend"
+	"github.com/c2fo/vfs/v8/options"
 
 	"github.com/c2fo/vfs/contrib/backend/onedrive/mocks"
 )
