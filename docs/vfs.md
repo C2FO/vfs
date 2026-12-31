@@ -49,6 +49,16 @@ go get github.com/c2fo/vfs/v8
 
 ### Upgrading
 
+### Upgrading from v7 to v8
+
+Replace github.com/c2fo/vfs/v7 with github.com/c2fo/vfs/v8 in imports. The dropbox, lockfile and vfsevents contrib modules move to /v2.
+
+The deprecated Volume\(\) and ChangeDir\(\) methods have been removed from the Location interface and from every backend, including the contrib backends. See https://github.com/C2FO/vfs/issues/236.
+
+- Replace loc.Volume\(\) with loc.Authority\(\).String\(\). For the os backend on Windows, Volume\(\) returned the drive letter, but the authority is empty. The drive letter is part of loc.Path\(\).
+
+- Replace loc.ChangeDir\(relPath\) with loc.NewLocation\(relPath\). NewLocation returns a new location and leaves the original unchanged, so assign the result.
+
 ### Upgrading from v6 to v7
 
 Please review these changes and update your code accordingly to ensure compatibility with v7.
@@ -75,9 +85,9 @@ The project now uses the [aws\\\-sdk\\\-go\\\-v2](<https://github.com/aws/aws-sd
 
 Some methods in the Location and FileSystem interfaces have been deprecated because they use terminology that doesn't apply to all backends. They will be removed in a future release. Update your code to use the new methods. See https://github.com/C2FO/vfs/issues/235.
 
-- location.Volume\(\) method which returns the authority as a string has been deprecated in favor of the location.Authority\(\) method which returns an authority.Authority struct. Update your code to use the Authority\(\).String\(\) method instead of Volume\(\).
+- location.Volume\(\) method which returns the authority as a string has been deprecated \(removed in v8\) in favor of the location.Authority\(\) method which returns an authority.Authority struct. Update your code to use the Authority\(\).String\(\) method instead of Volume\(\).
 
-- location.ChangeDir\(\) method has been deprecated in favor of the existing location.NewLocation\(\) method. Update your code to use the NewLocation\(\) method instead of ChangeDir\(\).
+- location.ChangeDir\(\) method has been deprecated \(removed in v8\) in favor of the existing location.NewLocation\(\) method. Update your code to use the NewLocation\(\) method instead of ChangeDir\(\).
 
 - vfs.Options struct has been deprecated in favor of using backend\-specific structs.
 
@@ -665,21 +675,12 @@ type Location interface {
     // Deprecated: Use list.Entries with list.Match (or list.Glob) and list.FilesOnly.
     ListByRegex(regex *regexp.Regexp) ([]string, error)
 
-    // Volume returns the volume as string. In URI parlance, volume equates to authority.
-    // For example s3://mybucket/path/to/file.txt, volume would return "mybucket".
-    //
-    // Note: Some file systems may not have a volume and will return "".
-    //
-    // Deprecated: Use Authority instead.
-    //   authStr := loc.Authority().String()
-    Volume() string
-
     // Authority returns the Authority for the Location.
     //
     // For example:
     // 	 sftp//bob@acme.com/path/to/file.txt, Authority.String() would return "bob@acme.com".
     //   s3://my-bucket/path/to/file.txt,     Authority.String() would return "my-bucket".
-    //   file://C/path/to/file.txt,           Authority.String() would return "C".
+    //   file:///C:/path/to/file.txt,         Authority.String() would return "" (a drive letter is part of the path).
     //   mem://my-namespace/path/to/file.txt, Authority.String() would return "my-namespace".
     Authority() authority.Authority
 
@@ -701,21 +702,6 @@ type Location interface {
     //
     //   * Accepts a relative location path.
     NewLocation(relLocPath string) (Location, error)
-
-    // ChangeDir updates the existing Location's path to the provided relative location path.
-    //
-    // Given location:
-    // 	   loc := fs.NewLocation("file:///some/path/to/")
-    // calling:
-    //     loc.ChangeDir("../../")
-    // would update the current location instance to
-    // file:///some/.
-    //
-    //   * ChangeDir accepts a relative location path.
-    //
-    // Deprecated: Use NewLocation instead:
-    //     loc, err := loc.NewLocation("../../")
-    ChangeDir(relLocPath string) error
 
     // FileSystem returns the underlying vfs.FileSystem struct for Location.
     FileSystem() FileSystem

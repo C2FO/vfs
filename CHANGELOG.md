@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Removed
+- **BREAKING CHANGE**: Removed the deprecated `Volume` and `ChangeDir` methods from the `vfs.Location` interface and all core backends. Use `Authority().String()` instead of `Volume()`, and `NewLocation()` instead of `ChangeDir()` ([#236](https://github.com/C2FO/vfs/issues/236), [#260](https://github.com/C2FO/vfs/pull/260)).
 
 ### Changed
 - **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/v8`. Update imports from `github.com/c2fo/vfs/v7`.

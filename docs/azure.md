@@ -135,7 +135,6 @@ If ServiceURL is empty, it defaults to https://\<AccountName\>.blob.core.windows
   - [func \(fs \*FileSystem\) WithOptions\(opts vfs.Options\) \*FileSystem](<#FileSystem.WithOptions>)
 - [type Location](<#Location>)
   - [func \(l \*Location\) Authority\(\) authority.Authority](<#Location.Authority>)
-  - [func \(l \*Location\) ChangeDir\(relLocPath string\) error](<#Location.ChangeDir>)
   - [func \(l \*Location\) DeleteFile\(relFilePath string, opts ...options.DeleteOption\) error](<#Location.DeleteFile>)
   - [func \(l \*Location\) Exists\(\) \(bool, error\)](<#Location.Exists>)
   - [func \(l \*Location\) FileSystem\(\) vfs.FileSystem](<#Location.FileSystem>)
@@ -148,7 +147,6 @@ If ServiceURL is empty, it defaults to https://\<AccountName\>.blob.core.windows
   - [func \(l \*Location\) Path\(\) string](<#Location.Path>)
   - [func \(l \*Location\) String\(\) string](<#Location.String>)
   - [func \(l \*Location\) URI\(\) string](<#Location.URI>)
-  - [func \(l \*Location\) Volume\(\) string](<#Location.Volume>)
 - [type Options](<#Options>)
   - [func NewOptions\(\) \*Options](<#NewOptions>)
   - [func \(o \*Options\) Credential\(\) \(any, error\)](<#Options.Credential>)
@@ -692,21 +690,6 @@ func (l *Location) Authority() authority.Authority
 
 Authority returns the authority for the Location
 
-<a name="Location.ChangeDir"></a>
-### func \(\*Location\) ChangeDir
-
-```go
-func (l *Location) ChangeDir(relLocPath string) error
-```
-
-ChangeDir changes the current location's path to the new, relative path.
-
-Deprecated: Use NewLocation instead:
-
-```
-loc, err := loc.NewLocation("../../")
-```
-
 <a name="Location.DeleteFile"></a>
 ### func \(\*Location\) DeleteFile
 
@@ -820,21 +803,6 @@ func (l *Location) URI() string
 ```
 
 URI returns the Location's URI as a string.
-
-<a name="Location.Volume"></a>
-### func \(\*Location\) Volume
-
-```go
-func (l *Location) Volume() string
-```
-
-Volume returns the azure container. Azure containers are equivalent to AWS Buckets
-
-Deprecated: Use Authority instead.
-
-```
-authStr := loc.Authority().String()
-```
 
 <a name="Options"></a>
 ## type Options

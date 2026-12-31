@@ -68,15 +68,6 @@ func (l *Location) ListByRegex(regex *regexp.Regexp) ([]string, error) {
 	return filteredKeys, nil
 }
 
-// Volume returns the bucket the location is contained in.
-//
-// Deprecated: Use Authority instead.
-//
-//	authStr := loc.Authority().String()
-func (l *Location) Volume() string {
-	return l.Authority().String()
-}
-
 // Authority returns the bucket the location is contained in.
 func (l *Location) Authority() authority.Authority {
 	return l.authority
@@ -107,9 +98,8 @@ func (l *Location) Exists() (bool, error) {
 	return true, err
 }
 
-// NewLocation makes a copy of the underlying Location, then modifies its path by calling ChangeDir with the
-// relativePath argument, returning the resulting location. The only possible errors come from the call to
-// ChangeDir, which, for the s3 implementation doesn't ever result in an error.
+// NewLocation returns a new Location for relativePath, resolved against the current Location's path. The current
+// Location is not modified.
 func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 	if l == nil {
 		return nil, errLocationRequired
@@ -128,35 +118,6 @@ func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 		prefix:     path.Join(l.prefix, relativePath),
 		authority:  l.Authority(),
 	}, nil
-}
-
-// ChangeDir takes a relative path, and modifies the underlying Location's path. The caller is modified by this
-// so the only return is any error. For this implementation there are no errors.
-//
-// Deprecated: Use NewLocation instead:
-//
-//	loc, err := loc.NewLocation("../../")
-func (l *Location) ChangeDir(relativePath string) error {
-	if l == nil {
-		return errLocationRequired
-	}
-
-	if relativePath == "" {
-		return errPathRequired
-	}
-
-	err := utils.ValidateRelativeLocationPath(relativePath)
-	if err != nil {
-		return err
-	}
-
-	newLoc, err := l.NewLocation(relativePath)
-	if err != nil {
-		return err
-	}
-	*l = *newLoc.(*Location)
-
-	return nil
 }
 
 // NewFile uses the properties of the calling location to generate a vfs.File (backed by an s3.File). The filePath

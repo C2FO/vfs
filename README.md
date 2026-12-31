@@ -178,6 +178,36 @@ will be added to v7.
 
 ## Upgrading
 
+### Upgrading from v7 to v8
+
+`v8` is under development on the `v8` branch.
+
+#### Import Paths
+
+- Replace `github.com/c2fo/vfs/v7` with `github.com/c2fo/vfs/v8`.
+- The `dropbox`, `lockfile` and `vfsevents` contrib modules move to `/v2`, e.g. `github.com/c2fo/vfs/contrib/lockfile/v2`.
+  The `gdrive`, `onedrive` and `sqlfs` paths are unchanged.
+
+#### All Backends
+
+The deprecated `Volume()` and `ChangeDir()` methods have been removed from the `vfs.Location` interface and from every
+backend, including the contrib backends. See [#236](https://github.com/C2FO/vfs/issues/236).
+
+- Replace `loc.Volume()` with `loc.Authority().String()`. For the `os` backend on Windows, `Volume()` returned the drive
+  letter (`C:`), but the authority is empty. The drive letter is part of `loc.Path()`, e.g. `/C:/path/to/`.
+- Replace `loc.ChangeDir(relPath)` with `loc.NewLocation(relPath)`. `NewLocation` returns a new location and leaves the
+  original unchanged, so assign the result:
+
+  ```go
+  // v7
+  err := loc.ChangeDir("../other/")
+
+  // v8
+  loc, err = loc.NewLocation("../other/")
+  ```
+
+Third-party `vfs.Location` implementations still compile with these methods, but can delete them.
+
 ### Upgrading from v6 to v7
 
 Please review these changes and update your code accordingly to ensure compatibility with v7.
@@ -208,9 +238,9 @@ these changes to the S3 backend:
 #### All Backends
 Some methods in the *Location* and *FileSystem* interfaces have been deprecated because they use terminology that doesn't apply to all backends.
 They will be removed in a future release. Update your code to use the new methods.  See [#235](https://github.com/C2FO/vfs/issues/235).
-- `location.Volume()` method which returns the authority as a string has been deprecated in favor of the `location.Authority()` method which
+- `location.Volume()` method which returns the authority as a string has been deprecated (removed in v8) in favor of the `location.Authority()` method which
   returns an `authority.Authority` struct. Update your code to use the `Authority().String()` method instead of `Volume()`.
-- `location.ChangeDir()` method has been deprecated in favor of the existing `location.NewLocation()` method. Update your code to use the
+- `location.ChangeDir()` method has been deprecated (removed in v8) in favor of the existing `location.NewLocation()` method. Update your code to use the
   `NewLocation()` method instead of `ChangeDir()`.
 - `vfs.Options` struct has been deprecated in favor of using backend-specific structs.
 - `filesystem.Retry()` method has been deprecated in favor of using backend-specific functional options, such as `gs.WithRetryer`.

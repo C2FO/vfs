@@ -133,13 +133,6 @@ func (l *Location) ListByRegex(regex *regexp.Regexp) ([]string, error) {
 	return filtered, nil
 }
 
-// Volume returns the authority as a string.
-//
-// Deprecated: Use Authority instead.
-func (l *Location) Volume() string {
-	return l.Authority().String()
-}
-
 // Authority returns the authority for this location.
 // For Dropbox, this is always empty as it uses a single namespace per token.
 func (l *Location) Authority() authority.Authority {
@@ -199,31 +192,6 @@ func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 		path:       path.Join(l.path, relativePath),
 		authority:  l.authority,
 	}, nil
-}
-
-// ChangeDir updates the location's path to the given relative path.
-//
-// Deprecated: Use NewLocation instead.
-func (l *Location) ChangeDir(relativePath string) error {
-	if l == nil {
-		return errLocationRequired
-	}
-
-	if relativePath == "" {
-		return errPathRequired
-	}
-
-	if err := utils.ValidateRelativeLocationPath(relativePath); err != nil {
-		return err
-	}
-
-	newLoc, err := l.NewLocation(relativePath)
-	if err != nil {
-		return err
-	}
-
-	*l = *newLoc.(*Location)
-	return nil
 }
 
 // NewFile creates a new File at the location.

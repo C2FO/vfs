@@ -156,7 +156,6 @@ See: https://github.com/googleapis/google-cloud-go/tree/master/storage
   - [func \(fs \*FileSystem\) WithOptions\(opts vfs.Options\) \*FileSystem](<#FileSystem.WithOptions>)
 - [type Location](<#Location>)
   - [func \(l \*Location\) Authority\(\) authority.Authority](<#Location.Authority>)
-  - [func \(l \*Location\) ChangeDir\(relativePath string\) error](<#Location.ChangeDir>)
   - [func \(l \*Location\) DeleteFile\(fileName string, opts ...options.DeleteOption\) error](<#Location.DeleteFile>)
   - [func \(l \*Location\) Exists\(\) \(bool, error\)](<#Location.Exists>)
   - [func \(l \*Location\) FileSystem\(\) vfs.FileSystem](<#Location.FileSystem>)
@@ -169,7 +168,6 @@ See: https://github.com/googleapis/google-cloud-go/tree/master/storage
   - [func \(l \*Location\) Path\(\) string](<#Location.Path>)
   - [func \(l \*Location\) String\(\) string](<#Location.String>)
   - [func \(l \*Location\) URI\(\) string](<#Location.URI>)
-  - [func \(l \*Location\) Volume\(\) string](<#Location.Volume>)
 - [type ObjectHandleCopier](<#ObjectHandleCopier>)
 - [type ObjectHandleWrapper](<#ObjectHandleWrapper>)
 - [type ObjectIteratorWrapper](<#ObjectIteratorWrapper>)
@@ -678,21 +676,6 @@ func (l *Location) Authority() authority.Authority
 
 Authority returns the Authority for the Location.
 
-<a name="Location.ChangeDir"></a>
-### func \(\*Location\) ChangeDir
-
-```go
-func (l *Location) ChangeDir(relativePath string) error
-```
-
-ChangeDir changes the current location's path to the new, relative path.
-
-Deprecated: Use NewLocation instead:
-
-```
-loc, err := loc.NewLocation("../../")
-```
-
 <a name="Location.DeleteFile"></a>
 ### func \(\*Location\) DeleteFile
 
@@ -804,21 +787,6 @@ func (l *Location) URI() string
 ```
 
 URI returns a URI string for the GCS location.
-
-<a name="Location.Volume"></a>
-### func \(\*Location\) Volume
-
-```go
-func (l *Location) Volume() string
-```
-
-Volume returns the GCS bucket name.
-
-Deprecated: Use Authority instead.
-
-```
-authStr := loc.Authority().String()
-```
 
 <a name="ObjectHandleCopier"></a>
 ## type ObjectHandleCopier

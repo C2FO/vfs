@@ -264,14 +264,6 @@ func (lt *locationTestSuite) TestListByRegex() {
 	}
 }
 
-//nolint:staticcheck // deprecated method test
-func (lt *locationTestSuite) TestVolume() {
-	bucket := "bucket"
-	loc, err := lt.fs.NewLocation(bucket, "/")
-	lt.Require().NoError(err)
-	lt.Equal(bucket, loc.Volume(), "Volume() should return the bucket name on location.")
-}
-
 func (lt *locationTestSuite) TestPath() {
 	loc, err := lt.fs.NewLocation("bucket", "/path/")
 	lt.Require().NoError(err)
@@ -348,37 +340,6 @@ func (lt *locationTestSuite) TestExists_false() {
 	exists, err := loc.Exists()
 	lt.Require().NoError(err, "No error expected from Exists")
 	lt.False(exists, "Call to Exists expected to return true.")
-}
-
-func (lt *locationTestSuite) TestChangeDir() {
-	// test nil Location
-	var nilLoc *Location
-	err := nilLoc.ChangeDir("path/to/")
-	lt.Require().ErrorIsf(err, errLocationRequired, "error expected for nil location")
-
-	auth, err := authority.NewAuthority("bucket")
-	lt.Require().NoError(err)
-	loc := &Location{fileSystem: lt.fs, prefix: "/", authority: auth}
-
-	err1 := loc.ChangeDir("../")
-	lt.Require().NoError(err1, "no error expected")
-	lt.Equal("/", loc.Path())
-
-	err2 := loc.ChangeDir("hello/")
-	lt.Require().NoError(err2, "no error expected")
-	lt.Equal("/hello/", loc.Path())
-
-	err3 := loc.ChangeDir("../.././../")
-	lt.Require().NoError(err3, "no error expected")
-	lt.Equal("/", loc.Path())
-
-	err4 := loc.ChangeDir("here/is/a/path/")
-	lt.Require().NoError(err4, "no error expected")
-	lt.Equal("/here/is/a/path/", loc.Path())
-
-	err5 := loc.ChangeDir("../")
-	lt.Require().NoError(err5, "no error expected")
-	lt.Equal("/here/is/a/", loc.Path())
 }
 
 func (lt *locationTestSuite) TestNewLocation() {

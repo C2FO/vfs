@@ -84,57 +84,6 @@ func (_c *Location_Authority_Call) RunAndReturn(run func() authority.Authority) 
 	return _c
 }
 
-// ChangeDir provides a mock function for the type Location
-func (_mock *Location) ChangeDir(relLocPath string) error {
-	ret := _mock.Called(relLocPath)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ChangeDir")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(string) error); ok {
-		r0 = returnFunc(relLocPath)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// Location_ChangeDir_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ChangeDir'
-type Location_ChangeDir_Call struct {
-	*mock.Call
-}
-
-// ChangeDir is a helper method to define mock.On call
-//   - relLocPath string
-func (_e *Location_Expecter) ChangeDir(relLocPath interface{}) *Location_ChangeDir_Call {
-	return &Location_ChangeDir_Call{Call: _e.mock.On("ChangeDir", relLocPath)}
-}
-
-func (_c *Location_ChangeDir_Call) Run(run func(relLocPath string)) *Location_ChangeDir_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 string
-		if args[0] != nil {
-			arg0 = args[0].(string)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *Location_ChangeDir_Call) Return(err error) *Location_ChangeDir_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *Location_ChangeDir_Call) RunAndReturn(run func(relLocPath string) error) *Location_ChangeDir_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // DeleteFile provides a mock function for the type Location
 func (_mock *Location) DeleteFile(relFilePath string, opts ...options.DeleteOption) error {
 	var tmpRet mock.Arguments
@@ -746,50 +695,6 @@ func (_c *Location_URI_Call) Return(s string) *Location_URI_Call {
 }
 
 func (_c *Location_URI_Call) RunAndReturn(run func() string) *Location_URI_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Volume provides a mock function for the type Location
-func (_mock *Location) Volume() string {
-	ret := _mock.Called()
-
-	if len(ret) == 0 {
-		panic("no return value specified for Volume")
-	}
-
-	var r0 string
-	if returnFunc, ok := ret.Get(0).(func() string); ok {
-		r0 = returnFunc()
-	} else {
-		r0 = ret.Get(0).(string)
-	}
-	return r0
-}
-
-// Location_Volume_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Volume'
-type Location_Volume_Call struct {
-	*mock.Call
-}
-
-// Volume is a helper method to define mock.On call
-func (_e *Location_Expecter) Volume() *Location_Volume_Call {
-	return &Location_Volume_Call{Call: _e.mock.On("Volume")}
-}
-
-func (_c *Location_Volume_Call) Run(run func()) *Location_Volume_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run()
-	})
-	return _c
-}
-
-func (_c *Location_Volume_Call) Return(s string) *Location_Volume_Call {
-	_c.Call.Return(s)
-	return _c
-}
-
-func (_c *Location_Volume_Call) RunAndReturn(run func() string) *Location_Volume_Call {
 	_c.Call.Return(run)
 	return _c
 }

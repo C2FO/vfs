@@ -128,7 +128,6 @@ func (s *LocationTestSuite) TestNavigationAndIdentity() {
 	s.Equal(child.URI(), child.(*Location).String())
 	s.Equal(s.fs, child.FileSystem())
 	s.Empty(child.Authority().String())
-	s.Empty(child.(*Location).Volume())
 
 	_, err = l.NewLocation("")
 	s.Require().ErrorIs(err, errPathRequired)
@@ -145,17 +144,13 @@ func (s *LocationTestSuite) TestNavigationAndIdentity() {
 	_, err = l.NewFile("/abs.txt")
 	s.Require().Error(err)
 
-	s.Require().NoError(l.ChangeDir("z/"))
-	s.Equal("/a/z/", l.Path())
-	s.Require().ErrorIs(l.ChangeDir(""), errPathRequired)
-	s.Require().Error(l.ChangeDir("/abs/"))
+	s.Equal("/a/", l.Path(), "deriving locations and files should not modify the original location")
 
 	var nilLoc *Location
 	_, err = nilLoc.NewLocation("a/")
 	s.Require().ErrorIs(err, errLocationRequired)
 	_, err = nilLoc.NewFile("a")
 	s.Require().ErrorIs(err, errLocationRequired)
-	s.Require().ErrorIs(nilLoc.ChangeDir("a/"), errLocationRequired)
 }
 
 func (s *LocationTestSuite) TestSharedDriveAuthority() {
