@@ -486,6 +486,11 @@ This ensures new modules are automatically tested without workflow updates.
 
 Tests no longer run on pushes to `main`; a pull request must be green before merge.
 
+### Long-Lived Branches
+- `v8` collects breaking changes for the next major version. Pull requests into `v8` run the same workflows as pull requests into `main`.
+- `releasegen.yml` deliberately does not list `v8`, so merging to `v8` does not publish a release.
+- The nightly integration schedule runs only on the default branch, so it does not cover `v8`.
+
 ### Required Check Gates
 Matrix jobs fan out into a changing set of checks that can't be listed in branch rulesets. Each matrix workflow ends with a single gate job that rulesets require instead:
 - `Test (required)` in `go.yml`

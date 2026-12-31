@@ -12,6 +12,7 @@ on:
     branches:
       - main
       - v6
+      - v8
 
 permissions:
   contents: read
@@ -26,9 +27,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      # GITHUB_BASE_REF must be passed through explicitly. Without it, releasegen
+      # compares against origin/main even when the PR targets another branch.
       - name: Run releasegen validate
         run: |
           docker run --rm \
+            -e GITHUB_BASE_REF \
             -v "$(pwd):/workspace" \
             ghcr.io/c2fo/releasegen:v1 \
             validate --repo-root /workspace
