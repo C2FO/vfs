@@ -240,16 +240,16 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	}
 
 	if allVersions {
-		objectVersions, err := f.getAllObjectVersions(client)
+		versionIDs, err := f.getAllObjectVersionIDs(client)
 		if err != nil {
 			return utils.WrapDeleteError(err)
 		}
 
-		for idx := range objectVersions.Versions {
+		for _, versionID := range versionIDs {
 			if _, err = client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
 				Key:       &f.key,
 				Bucket:    &bucket,
-				VersionId: objectVersions.Versions[idx].VersionId,
+				VersionId: versionID,
 			}); err != nil {
 				return utils.WrapDeleteError(err)
 			}
@@ -593,14 +593,50 @@ func (f *File) String() string {
 /*
 Private helper functions
 */
-func (f *File) getAllObjectVersions(client Client) (*s3.ListObjectVersionsOutput, error) {
-	prefix := utils.RemoveLeadingSlash(f.key)
+// getAllObjectVersionIDs returns the IDs of every version and delete marker belonging to the file's key.
+func (f *File) getAllObjectVersionIDs(client Client) ([]*string, error) {
+	key := utils.RemoveLeadingSlash(f.key)
 	bucket := f.Location().Authority().String()
-	objVers, err := client.ListObjectVersions(context.Background(), &s3.ListObjectVersionsInput{
+	input := &s3.ListObjectVersionsInput{
 		Bucket: &bucket,
-		Prefix: &prefix,
-	})
-	return objVers, err
+		Prefix: &key,
+	}
+
+	var versionIDs []*string
+	var pastKey bool
+	collect := func(entryKey, versionID *string) {
+		// Prefix also matches other keys, such as "a.txt.bak" for "a.txt".
+		if aws.ToString(entryKey) != key {
+			pastKey = true
+			return
+		}
+		versionIDs = append(versionIDs, versionID)
+	}
+	for {
+		page, err := client.ListObjectVersions(context.Background(), input)
+		if err != nil {
+			return nil, err
+		}
+
+		for i := range page.Versions {
+			collect(page.Versions[i].Key, page.Versions[i].VersionId)
+		}
+		for i := range page.DeleteMarkers {
+			collect(page.DeleteMarkers[i].Key, page.DeleteMarkers[i].VersionId)
+		}
+
+		// Keys are listed in order and the exact key sorts first, so once another key appears we're done.
+		// The markers are opaque (not always the bare key), so they can't be used to decide this.
+		if pastKey || !aws.ToBool(page.IsTruncated) {
+			return versionIDs, nil
+		}
+		input = &s3.ListObjectVersionsInput{
+			Bucket:          &bucket,
+			Prefix:          &key,
+			KeyMarker:       page.NextKeyMarker,
+			VersionIdMarker: page.NextVersionIdMarker,
+		}
+	}
 }
 
 func (f *File) getHeadObject() (*s3.HeadObjectOutput, error) {

@@ -263,22 +263,24 @@ func TestDefaultClient_Delete(t *testing.T) {
 }
 
 func TestDefaultClient_DeleteAllVersions(t *testing.T) {
-	// Create a mock server
+	var deletedVersions, deletedPaths []string
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodDelete:
+			deletedPaths = append(deletedPaths, r.URL.Path)
+			deletedVersions = append(deletedVersions, r.URL.Query().Get("versionid"))
 			w.WriteHeader(http.StatusAccepted)
 		case http.MethodGet:
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?>
         <EnumerationResults>
             <Blobs>
-                <Blob>
-                    <VersionId>1</VersionId>
-                </Blob>
-                <Blob>
-                    <VersionId>2</VersionId>
-                </Blob>
+                <Blob><Name>test.txt</Name><VersionId>1</VersionId></Blob>
+                <Blob><Name>test.txt</Name><VersionId>2</VersionId></Blob>
+                <Blob><Name>test.txt.bak</Name><VersionId>3</VersionId></Blob>
+                <Blob><Name>test.txt</Name></Blob>
+                <Blob><Name>test.txt/child</Name><VersionId>4</VersionId></Blob>
+                <Blob><Name>test.txt2</Name><VersionId>5</VersionId></Blob>
             </Blobs>
         </EnumerationResults>`))
 		default:
@@ -301,6 +303,10 @@ func TestDefaultClient_DeleteAllVersions(t *testing.T) {
 	// Test the DeleteAllVersions method
 	err = client.DeleteAllVersions(f)
 	require.NoError(t, err)
+	assert.Equal(t, []string{"1", "2"}, deletedVersions, "only this blob's versions should be deleted")
+	for _, path := range deletedPaths {
+		assert.Equal(t, "/test-container/test.txt", path)
+	}
 }
 
 func TestDefaultClient_UploadStream_SinglePut(t *testing.T) {
