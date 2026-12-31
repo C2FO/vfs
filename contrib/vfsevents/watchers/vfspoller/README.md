@@ -30,9 +30,9 @@ import (
     "log"
     "time"
 
-    "github.com/c2fo/vfs/contrib/vfsevents"
-    "github.com/c2fo/vfs/contrib/vfsevents/watchers/vfspoller"
-    "github.com/c2fo/vfs/v7/vfssimple"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2"
+    "github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/vfspoller"
+    "github.com/c2fo/vfs/v8/vfssimple"
 )
 
 func main() {

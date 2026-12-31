@@ -350,7 +350,7 @@ go get -u github.com/example/package@latest
 3. Restore the directive with `go mod edit -go=<version>` and run `go mod tidy`
 
 ### testcontainers Module
-`testcontainers/` uses `replace github.com/c2fo/vfs/v7 => ../`, so any dependency change in core requires `go mod tidy` in `testcontainers/` too, or CI fails with `updates to go.mod needed`.
+`testcontainers/` uses `replace github.com/c2fo/vfs/v8 => ../`, so any dependency change in core requires `go mod tidy` in `testcontainers/` too, or CI fails with `updates to go.mod needed`.
 
 ---
 
@@ -433,7 +433,7 @@ vfs/
 ```
 
 ### Module Dependencies
-- **Contrib modules depend on a published core VFS version**
+- **Contrib modules depend on a published core VFS version**, except on the `v8` branch (see [Long-Lived Branches](#long-lived-branches))
 - Core must be released **before** updating contrib module imports
 - `testcontainers` always builds against local core via `replace`
 - Each module has independent versioning and its own CHANGELOG.md
@@ -490,6 +490,8 @@ Tests no longer run on pushes to `main`; a pull request must be green before mer
 - `v8` collects breaking changes for the next major version. Pull requests into `v8` run the same workflows as pull requests into `main`.
 - `releasegen.yml` deliberately does not list `v8`, so merging to `v8` does not publish a release.
 - The nightly integration schedule runs only on the default branch, so it does not cover `v8`.
+- On `v8`, contrib modules require the placeholder `github.com/c2fo/vfs/v8 v8.0.0` and build against local core through a `replace` directive, because no v8 version has been published yet.
+- Before `v8` merges to `main`, publish a core v8 version (a prerelease is enough), require it in each contrib module, and remove the `replace` directives. `.github/scripts/check-contrib-replace.sh` fails pull requests into `main` that still have one.
 
 ### Required Check Gates
 Matrix jobs fan out into a changing set of checks that can't be listed in branch rulesets. Each matrix workflow ends with a single gate job that rulesets require instead:
@@ -564,7 +566,7 @@ concurrency:
 ### Updating Core VFS Version in Contrib
 ```bash
 cd contrib/yourmodule
-go get github.com/c2fo/vfs/v7@v7.14.0
+go get github.com/c2fo/vfs/v8@v8.0.0
 go mod tidy
 ```
 

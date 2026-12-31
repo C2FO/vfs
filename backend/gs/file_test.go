@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/api/iterator"
 
-	"github.com/c2fo/vfs/v7/options/delete"
-	"github.com/c2fo/vfs/v7/options/newfile"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8/options/delete"
+	"github.com/c2fo/vfs/v8/options/newfile"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 type fileTestSuite struct {

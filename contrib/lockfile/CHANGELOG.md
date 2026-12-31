@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/contrib/lockfile/v2`, and the module requires `github.com/c2fo/vfs/v8`. Update imports of both.
+
 ## [[contrib/lockfile/v1.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Flockfile%2Fv1.3.1)] - 2026-10-26
 ### Documentation
 - Clarified in the README which parts of locking are atomic, updated the S3 consistency notes, and fixed examples that did not compile.

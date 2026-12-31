@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // Collect returns every entry seq yields, in order. It stops at the first error and returns it with no entries, so a

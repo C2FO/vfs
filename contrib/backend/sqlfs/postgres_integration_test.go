@@ -22,10 +22,10 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/c2fo/vfs/contrib/backend/sqlfs"
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/testsuite"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // pgDSN is the connection string of the shared PostgreSQL container started by TestMain.

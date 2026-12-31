@@ -65,7 +65,7 @@ options, so it authenticates from the [environment variables](#environment-varia
 ```go
 import (
     _ "github.com/c2fo/vfs/contrib/backend/onedrive"
-    "github.com/c2fo/vfs/v7/vfssimple"
+    "github.com/c2fo/vfs/v8/vfssimple"
 )
 
 f, err := vfssimple.NewFile("onedrive:///Documents/report.txt")

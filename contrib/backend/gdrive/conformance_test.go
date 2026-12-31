@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7/backend/testsuite"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
 )
 
 // newTestFS returns a FileSystem wired to a fake Drive with instant retries.

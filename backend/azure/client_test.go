@@ -19,8 +19,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7/backend/azure/types"
-	"github.com/c2fo/vfs/v7/options/delete"
+	"github.com/c2fo/vfs/v8/backend/azure/types"
+	"github.com/c2fo/vfs/v8/options/delete"
 )
 
 func TestNewClient(t *testing.T) {

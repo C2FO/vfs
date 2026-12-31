@@ -3,11 +3,11 @@ Package sftp - SFTP VFS implementation.
 
 # Usage
 
-Rely on github.com/c2fo/vfs/v7/backend
+Rely on github.com/c2fo/vfs/v8/backend
 
 	  import(
-		  "github.com/c2fo/vfs/v7/backend"
-		  "github.com/c2fo/vfs/v7/backend/sftp"
+		  "github.com/c2fo/vfs/v8/backend"
+		  "github.com/c2fo/vfs/v8/backend/sftp"
 	  )
 
 	  func UseFs() error {
@@ -17,7 +17,7 @@ Rely on github.com/c2fo/vfs/v7/backend
 
 Or call directly:
 
-	  import "github.com/c2fo/vfs/v7/backend/sftp"
+	  import "github.com/c2fo/vfs/v8/backend/sftp"
 
 	  func DoSomething() {
 		  fs := sftp.NewFileSystem()

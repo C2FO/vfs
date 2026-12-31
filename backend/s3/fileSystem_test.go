@@ -7,8 +7,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7/backend/s3/mocks"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8/backend/s3/mocks"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 type fileSystemTestSuite struct {

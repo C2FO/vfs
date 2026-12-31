@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/contrib/backend/dropbox/mocks"
+	"github.com/c2fo/vfs/contrib/backend/dropbox/v2/mocks"
 )
 
 type FileTestSuite struct {

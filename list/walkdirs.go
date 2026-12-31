@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // Child describes one child of a directory, as a hierarchical backend reads it.

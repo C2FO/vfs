@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/contrib/backend/dropbox/v2`, and the module requires `github.com/c2fo/vfs/v8`. Update imports of both.
 
 ## [[contrib/backend/dropbox/v1.3.4](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.4)] - 2027-01-01
 ### Fixed

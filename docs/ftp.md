@@ -5,19 +5,19 @@
 # ftp
 
 ```go
-import "github.com/c2fo/vfs/v7/backend/ftp"
+import "github.com/c2fo/vfs/v8/backend/ftp"
 ```
 
 Package ftp \- FTP VFS implementation.
 
 ### Usage
 
-Rely on github.com/c2fo/vfs/v7/backend
+Rely on github.com/c2fo/vfs/v8/backend
 
 ```
 import(
-	  "github.com/c2fo/vfs/v7/backend"
-	  "github.com/c2fo/vfs/v7/backend/ftp"
+	  "github.com/c2fo/vfs/v8/backend"
+	  "github.com/c2fo/vfs/v8/backend/ftp"
   )
 
   func UseFs() error {
@@ -29,7 +29,7 @@ import(
 Or call directly:
 
 ```
-import "github.com/c2fo/vfs/v7/backend/ftp"
+import "github.com/c2fo/vfs/v8/backend/ftp"
 
   func DoSomething() {
 	  fs := ftp.NewFileSystem()

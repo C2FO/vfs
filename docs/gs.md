@@ -5,19 +5,19 @@
 # gs
 
 ```go
-import "github.com/c2fo/vfs/v7/backend/gs"
+import "github.com/c2fo/vfs/v8/backend/gs"
 ```
 
 Package gs \- Google Cloud Storage VFS implementation.
 
 ### Usage
 
-Rely on github.com/c2fo/vfs/v7/backend
+Rely on github.com/c2fo/vfs/v8/backend
 
 ```
 import(
-    "github.com/c2fo/vfs/v7/backend"
-    "github.com/c2fo/vfs/v7/backend/gs"
+    "github.com/c2fo/vfs/v8/backend"
+    "github.com/c2fo/vfs/v8/backend/gs"
 )
 
 func UseFs() error {
@@ -29,7 +29,7 @@ func UseFs() error {
 Or call directly:
 
 ```
-import "github.com/c2fo/vfs/v7/backend/gs"
+import "github.com/c2fo/vfs/v8/backend/gs"
 
 func DoSomething() {
     fs := gs.NewFileSystem()

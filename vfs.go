@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 // FileSystem represents a file system with any authentication accounted for.

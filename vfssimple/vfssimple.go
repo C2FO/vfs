@@ -6,11 +6,11 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend"
-	_ "github.com/c2fo/vfs/v7/backend/all" // register all backends
-	"github.com/c2fo/vfs/v7/backend/mem"
-	"github.com/c2fo/vfs/v7/backend/os"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend"
+	_ "github.com/c2fo/vfs/v8/backend/all" // register all backends
+	"github.com/c2fo/vfs/v8/backend/mem"
+	"github.com/c2fo/vfs/v8/backend/os"
 )
 
 var (

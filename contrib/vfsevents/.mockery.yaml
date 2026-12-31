@@ -4,12 +4,12 @@ filename: '{{.InterfaceName}}.go'
 pkgname: mocks
 template: testify
 packages:
-  github.com/c2fo/vfs/contrib/vfsevents:
+  github.com/c2fo/vfs/contrib/vfsevents/v2:
     config:
       all: true
-  github.com/c2fo/vfs/contrib/vfsevents/watchers/gcsevents:
+  github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/gcsevents:
     config:
       all: true
-  github.com/c2fo/vfs/contrib/vfsevents/watchers/s3events:
+  github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/s3events:
     config:
       all: true

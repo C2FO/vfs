@@ -5,7 +5,7 @@
 # vfs
 
 ```go
-import "github.com/c2fo/vfs/v7"
+import "github.com/c2fo/vfs/v8"
 ```
 
 Package vfs provides a pluggable, extensible, and opinionated set of file system functionality for Go across a number of file system types such as os, S3, and GCS.
@@ -44,7 +44,7 @@ What we needed/wanted was the following\(and more\):
 ### Install
 
 ```
-go get github.com/c2fo/vfs/v7
+go get github.com/c2fo/vfs/v8
 ```
 
 ### Upgrading

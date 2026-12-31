@@ -9,10 +9,10 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/mocks"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/mocks"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // FallbackTestSuite lists locations that have no native listing, so only List, ListByPrefix and NewLocation exist.

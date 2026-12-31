@@ -16,7 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 
-	"github.com/c2fo/vfs/contrib/vfsevents"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2"
 )
 
 // S3Event represents the structure of an S3 event.

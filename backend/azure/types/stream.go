@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 // BlobStreamer is an optional interface a Client implements to stream block blob uploads without a seekable local

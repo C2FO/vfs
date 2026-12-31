@@ -1,4 +1,4 @@
-module github.com/c2fo/vfs/v7
+module github.com/c2fo/vfs/v8
 
 go 1.26.7
 

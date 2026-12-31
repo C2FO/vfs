@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/api/option"
 
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 type fileSystemSuite struct {

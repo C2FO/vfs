@@ -20,8 +20,8 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
-	"github.com/c2fo/vfs/contrib/vfsevents"
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2"
+	"github.com/c2fo/vfs/v8"
 )
 
 // FSNotifyWatcher watches local filesystem directories for changes using fsnotify.
@@ -563,7 +563,7 @@ func resolveWatchPathOS(loc vfs.Location, goos string) (string, error) {
 // fsnotify. On non-Windows platforms this is a no-op.
 //
 // NOTE: mirrors the unexported toNativeOSPath in
-// github.com/c2fo/vfs/v7/backend/os/file.go; keep both in sync if the Windows
+// github.com/c2fo/vfs/v8/backend/os/file.go; keep both in sync if the Windows
 // drive-letter handling changes.
 func vfsPathToNativeOS(p, goos string) string {
 	if p == "" || goos != "windows" {

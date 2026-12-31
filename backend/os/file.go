@@ -10,11 +10,11 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend"
-	"github.com/c2fo/vfs/v7/backend/internal/samefile"
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend"
+	"github.com/c2fo/vfs/v8/backend/internal/samefile"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 const osCrossDeviceLinkError = "invalid cross-device link"

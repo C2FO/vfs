@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/c2fo/vfs/contrib/backend/sqlfs"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 type ConfigTestSuite struct {

@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"path"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 var _ vfs.EntryLister = (*Location)(nil)

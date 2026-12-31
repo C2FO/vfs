@@ -7,7 +7,7 @@ package mocks
 import (
 	"context"
 
-	"github.com/c2fo/vfs/contrib/vfsevents"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2"
 	mock "github.com/stretchr/testify/mock"
 )
 

@@ -19,7 +19,7 @@ This package provides a simple yet powerful way to coordinate access to files ac
 ## Installation
 
 ```bash
-go get github.com/c2fo/vfs/contrib/lockfile
+go get github.com/c2fo/vfs/contrib/lockfile/v2
 ```
 
 ## Usage
@@ -28,8 +28,8 @@ go get github.com/c2fo/vfs/contrib/lockfile
 
 ```go
 import (
-    "github.com/c2fo/vfs/v7/vfssimple"
-    "github.com/c2fo/vfs/contrib/lockfile"
+    "github.com/c2fo/vfs/v8/vfssimple"
+    "github.com/c2fo/vfs/contrib/lockfile/v2"
 )
 
 // Create a file using vfssimple

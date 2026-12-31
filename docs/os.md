@@ -5,7 +5,7 @@
 # os
 
 ```go
-import "github.com/c2fo/vfs/v7/backend/os"
+import "github.com/c2fo/vfs/v8/backend/os"
 ```
 
 Package os \- built\-in os lib VFS implementation.
@@ -18,8 +18,8 @@ It can be initialized using the backend registry:
 
 ```
 import(
-    "github.com/c2fo/vfs/v7/backend"
-    _os "github.com/c2fo/vfs/v7/backend/os"
+    "github.com/c2fo/vfs/v8/backend"
+    _os "github.com/c2fo/vfs/v8/backend/os"
 )
 
 func UseFs() error {
@@ -32,7 +32,7 @@ func UseFs() error {
 Or by calling directly:
 
 ```
-import _os "github.com/c2fo/vfs/v7/backend/os"
+import _os "github.com/c2fo/vfs/v8/backend/os"
 
 func DoSomething() {
     fs := _os.NewFileSystem()

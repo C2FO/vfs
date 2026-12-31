@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/c2fo/vfs/contrib/vfsevents"
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 // FileInfo stores cached file metadata so a poll can tell whether a file changed

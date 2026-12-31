@@ -5,7 +5,7 @@
 # vfssimple
 
 ```go
-import "github.com/c2fo/vfs/v7/vfssimple"
+import "github.com/c2fo/vfs/v8/vfssimple"
 ```
 
 Package vfssimple provides a basic and easy to use set of functions to any supported backend file system by using full URI's:
@@ -24,7 +24,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/c2fo/vfs/v7/vfssimple"
+	"github.com/c2fo/vfs/v8/vfssimple"
 )
 
 func main() {
@@ -59,9 +59,9 @@ package main
 import(
 	"fmt"
 
-	"github.com/c2fo/vfs/v7/backend"
-	"github.com/c2fo/vfs/v7/backend/s3"
-	"github.com/c2fo/vfs/v7/vfssimple"
+	"github.com/c2fo/vfs/v8/backend"
+	"github.com/c2fo/vfs/v8/backend/s3"
+	"github.com/c2fo/vfs/v8/vfssimple"
 )
 
 func main() {

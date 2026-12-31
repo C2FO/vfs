@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7/options/newfile"
+	"github.com/c2fo/vfs/v8/options/newfile"
 )
 
 func TestWithContentType(t *testing.T) {

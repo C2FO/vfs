@@ -9,10 +9,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 // Location implements the vfs.Location interface specific to in-memory FileSystem.

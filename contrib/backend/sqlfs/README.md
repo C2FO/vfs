@@ -21,7 +21,7 @@ import (
     _ "github.com/jackc/pgx/v5/stdlib"
 
     "github.com/c2fo/vfs/contrib/backend/sqlfs"
-    "github.com/c2fo/vfs/v7/backend"
+    "github.com/c2fo/vfs/v8/backend"
 )
 
 db, err := sql.Open("pgx", "postgres://user:pass@host:5432/app")

@@ -3,11 +3,11 @@ Package mem - built-in mem lib VFS implementation.
 
 # Usage
 
-Rely on github.com/c2fo/vfs/v7/backend
+Rely on github.com/c2fo/vfs/v8/backend
 
 	import(
-	    "github.com/c2fo/vfs/v7/backend"
-	    "github.com/c2fo/vfs/v7/backend/mem"
+	    "github.com/c2fo/vfs/v8/backend"
+	    "github.com/c2fo/vfs/v8/backend/mem"
 	)
 
 	func UseFs() error {
@@ -17,7 +17,7 @@ Rely on github.com/c2fo/vfs/v7/backend
 
 Or call directly:
 
-	import _mem "github.com/c2fo/vfs/v7/backend/mem"
+	import _mem "github.com/c2fo/vfs/v8/backend/mem"
 
 	func DoSomething() {
 	    fs := _mem.NewFileSystem()

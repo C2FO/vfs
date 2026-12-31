@@ -38,7 +38,7 @@ What we needed/wanted was the following(and more):
 
 # Install
 
-	go get github.com/c2fo/vfs/v7
+	go get github.com/c2fo/vfs/v8
 
 # Upgrading
 

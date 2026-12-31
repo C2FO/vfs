@@ -6,11 +6,11 @@ import (
 	"path"
 	"sync"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend"
-	"github.com/c2fo/vfs/v7/options"
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend"
+	"github.com/c2fo/vfs/v8/options"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 // Scheme defines the file system type.
@@ -23,7 +23,7 @@ var (
 	// errClientNotSupported names the full import path rather than the bare package-qualified
 	// "s3.Client" because the AWS SDK's own service package is also imported as s3, and its
 	// *s3.Client type is a different thing from this package's Client interface.
-	errClientNotSupported = errors.New("client does not implement github.com/c2fo/vfs/v7/backend/s3.Client")
+	errClientNotSupported = errors.New("client does not implement github.com/c2fo/vfs/v8/backend/s3.Client")
 )
 
 // FileSystem implements vfs.FileSystem for the S3 file system.

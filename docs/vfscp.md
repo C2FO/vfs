@@ -5,10 +5,10 @@
 # vfscp
 
 ```go
-import "github.com/c2fo/vfs/v7/vfscp"
+import "github.com/c2fo/vfs/v8/vfscp"
 ```
 
-vfscp copies a file from one place to another, even between supported remote systems. Complete URI \(scheme:// authority/path\) required except for local file system. See each backend's documentation in github.com/c2fo/vfs/v7/backend for authentication.
+vfscp copies a file from one place to another, even between supported remote systems. Complete URI \(scheme:// authority/path\) required except for local file system. See each backend's documentation in github.com/c2fo/vfs/v8/backend for authentication.
 
 ### Usage
 

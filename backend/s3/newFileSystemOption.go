@@ -3,7 +3,7 @@ package s3
 import (
 	"fmt"
 
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 const (

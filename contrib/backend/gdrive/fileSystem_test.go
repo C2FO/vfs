@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/suite"
 	"golang.org/x/oauth2"
 
-	"github.com/c2fo/vfs/v7/backend"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/backend"
+	"github.com/c2fo/vfs/v8/options"
 
 	"github.com/c2fo/vfs/contrib/backend/gdrive/mocks"
 )
