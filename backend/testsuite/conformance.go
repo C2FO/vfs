@@ -207,7 +207,7 @@ func RunLocationTests(t *testing.T, baseLoc vfs.Location) {
 		}
 	}
 
-	// ChangeDir / NewLocation tests
+	// NewLocation tests
 	cdTestLoc, err := srcLoc.NewLocation("chdirTest/")
 	require.NoError(t, err)
 

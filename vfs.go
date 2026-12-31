@@ -85,21 +85,12 @@ type Location interface {
 	// Deprecated: Use list.Entries with list.Match (or list.Glob) and list.FilesOnly.
 	ListByRegex(regex *regexp.Regexp) ([]string, error)
 
-	// Volume returns the volume as string. In URI parlance, volume equates to authority.
-	// For example s3://mybucket/path/to/file.txt, volume would return "mybucket".
-	//
-	// Note: Some file systems may not have a volume and will return "".
-	//
-	// Deprecated: Use Authority instead.
-	//   authStr := loc.Authority().String()
-	Volume() string
-
 	// Authority returns the Authority for the Location.
 	//
 	// For example:
 	// 	 sftp//bob@acme.com/path/to/file.txt, Authority.String() would return "bob@acme.com".
 	//   s3://my-bucket/path/to/file.txt,     Authority.String() would return "my-bucket".
-	//   file://C/path/to/file.txt,           Authority.String() would return "C".
+	//   file:///C:/path/to/file.txt,         Authority.String() would return "" (a drive letter is part of the path).
 	//   mem://my-namespace/path/to/file.txt, Authority.String() would return "my-namespace".
 	Authority() authority.Authority
 
@@ -121,21 +112,6 @@ type Location interface {
 	//
 	//   * Accepts a relative location path.
 	NewLocation(relLocPath string) (Location, error)
-
-	// ChangeDir updates the existing Location's path to the provided relative location path.
-	//
-	// Given location:
-	// 	   loc := fs.NewLocation("file:///some/path/to/")
-	// calling:
-	//     loc.ChangeDir("../../")
-	// would update the current location instance to
-	// file:///some/.
-	//
-	//   * ChangeDir accepts a relative location path.
-	//
-	// Deprecated: Use NewLocation instead:
-	//     loc, err := loc.NewLocation("../../")
-	ChangeDir(relLocPath string) error
 
 	// FileSystem returns the underlying vfs.FileSystem struct for Location.
 	FileSystem() FileSystem

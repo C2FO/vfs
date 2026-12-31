@@ -120,19 +120,6 @@ func (l *Location) fileList(testEval fileTest) ([]string, error) {
 	return files, nil
 }
 
-// Volume returns the volume, if any, of the location. Given "C:\foo\bar" it returns "C:" on Windows. On other platforms it returns "".
-//
-// Deprecated: Use Authority instead.
-//
-//	authStr := loc.Authority().String()
-func (l *Location) Volume() string {
-	p := l.Path()
-	if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
-		return p[1:3]
-	}
-	return ""
-}
-
 // Authority returns the location's authority as a string.
 func (l *Location) Authority() authority.Authority {
 	return l.authority
@@ -167,9 +154,8 @@ func (l *Location) String() string {
 	return l.URI()
 }
 
-// NewLocation makes a copy of the underlying Location, then modifies its path by calling ChangeDir with the
-// relativePath argument, returning the resulting location. The only possible errors come from the call to
-// ChangeDir.
+// NewLocation returns a new Location for relativePath, resolved against the current Location's path. The current
+// Location is not modified.
 func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 	if l == nil {
 		return nil, errLocationRequired
@@ -188,33 +174,6 @@ func (l *Location) NewLocation(relativePath string) (vfs.Location, error) {
 		name:       path.Join(l.name, relativePath),
 		authority:  l.Authority(),
 	}, nil
-}
-
-// ChangeDir takes a relative path, and modifies the underlying Location's path. The caller is modified by this
-// so the only return is any error. For this implementation there are no errors.
-//
-// Deprecated: Use NewLocation instead:
-//
-//	loc, err := loc.NewLocation("../../")
-func (l *Location) ChangeDir(relativePath string) error {
-	if l == nil {
-		return errLocationRequired
-	}
-	if relativePath == "" {
-		return errPathRequired
-	}
-	err := utils.ValidateRelativeLocationPath(relativePath)
-	if err != nil {
-		return err
-	}
-
-	newLoc, err := l.NewLocation(relativePath)
-	if err != nil {
-		return err
-	}
-	*l = *newLoc.(*Location)
-
-	return nil
 }
 
 // FileSystem returns a vfs.FileSystem interface of the location's underlying file system.

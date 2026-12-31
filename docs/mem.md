@@ -68,7 +68,6 @@ func DoSomething() {
   - [func \(fs \*FileSystem\) Scheme\(\) string](<#FileSystem.Scheme>)
 - [type Location](<#Location>)
   - [func \(l \*Location\) Authority\(\) authority.Authority](<#Location.Authority>)
-  - [func \(l \*Location\) ChangeDir\(relLocPath string\) error](<#Location.ChangeDir>)
   - [func \(l \*Location\) DeleteFile\(relFilePath string, \_ ...options.DeleteOption\) error](<#Location.DeleteFile>)
   - [func \(l \*Location\) Exists\(\) \(bool, error\)](<#Location.Exists>)
   - [func \(l \*Location\) FileSystem\(\) vfs.FileSystem](<#Location.FileSystem>)
@@ -81,7 +80,6 @@ func DoSomething() {
   - [func \(l \*Location\) Path\(\) string](<#Location.Path>)
   - [func \(l \*Location\) String\(\) string](<#Location.String>)
   - [func \(l \*Location\) URI\(\) string](<#Location.URI>)
-  - [func \(l \*Location\) Volume\(\) string](<#Location.Volume>)
 - [type ReadWriteSeeker](<#ReadWriteSeeker>)
   - [func NewReadWriteSeeker\(\) \*ReadWriteSeeker](<#NewReadWriteSeeker>)
   - [func NewReadWriteSeekerWithData\(data \[\]byte\) \*ReadWriteSeeker](<#NewReadWriteSeekerWithData>)
@@ -359,21 +357,6 @@ func (l *Location) Authority() authority.Authority
 
 Authority returns the authority of the current location
 
-<a name="Location.ChangeDir"></a>
-### func \(\*Location\) ChangeDir
-
-```go
-func (l *Location) ChangeDir(relLocPath string) error
-```
-
-ChangeDir simply changes the directory of the location
-
-Deprecated: Use NewLocation instead:
-
-```
-loc, err := loc.NewLocation("../../")
-```
-
 <a name="Location.DeleteFile"></a>
 ### func \(\*Location\) DeleteFile
 
@@ -483,21 +466,6 @@ func (l *Location) URI() string
 ```
 
 URI returns the URI of the location if the location exists
-
-<a name="Location.Volume"></a>
-### func \(\*Location\) Volume
-
-```go
-func (l *Location) Volume() string
-```
-
-Volume returns the volume of the current FileSystem.
-
-Deprecated: Use Authority instead.
-
-```
-authStr := loc.Authority().String()
-```
 
 <a name="ReadWriteSeeker"></a>
 ## type ReadWriteSeeker

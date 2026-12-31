@@ -716,17 +716,17 @@ func (s *osFileTest) TestStringer() {
 	s.Equal(expected, file.String())
 }
 
-//nolint:staticcheck // deprecated method test
-func (s *osFileTest) TestLocationRightAfterChangeDir() {
+func (s *osFileTest) TestNewLocationDoesNotModifyFileLocation() {
 	file, err := s.tmploc.NewFile("chdTest.txt")
 	s.Require().NoError(err)
-	chDir := "someDir/"
 	loc := file.Location()
-	s.NotContains(loc.Path(), "someDir/", "location should not contain 'someDir/'")
+	original := loc.Path()
 
-	err = loc.ChangeDir(chDir)
+	newLoc, err := loc.NewLocation("someDir/")
 	s.Require().NoError(err)
-	s.Contains(loc.Path(), "someDir/", "location now should contain 'someDir/'")
+	s.Equal(original+"someDir/", newLoc.Path())
+	s.Equal(original, loc.Path(), "the original location should be unchanged")
+	s.Equal(original, file.Location().Path(), "the file's location should be unchanged")
 }
 
 func (s *osFileTest) TestWithTempDir() {

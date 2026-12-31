@@ -125,32 +125,6 @@ func (s *LocationTestSuite) TestNewFile() {
 	})
 }
 
-func (s *LocationTestSuite) TestChangeDir() {
-	loc, err := s.fs.NewLocation("", "/path/to/")
-	s.Require().NoError(err)
-
-	odLoc := loc.(*Location)
-
-	s.Run("valid relative path", func() {
-		err := odLoc.ChangeDir("subfolder/")
-		s.Require().NoError(err)
-		s.Equal("/path/to/subfolder/", odLoc.Path())
-	})
-
-	s.Run("empty path", func() {
-		err := odLoc.ChangeDir("")
-		s.Require().Error(err)
-		s.Equal(errPathRequired, err)
-	})
-
-	s.Run("nil location", func() {
-		var nilLoc *Location
-		err := nilLoc.ChangeDir("subfolder/")
-		s.Require().Error(err)
-		s.Equal(errLocationRequired, err)
-	})
-}
-
 func (s *LocationTestSuite) TestList() {
 	tests := []struct {
 		name          string

@@ -346,19 +346,6 @@ func (lt *locationTestSuite) TestString() {
 	lt.Equal("ftp://user@host.com/blah/file.txt", file.String(), "file string with user, pass, host")
 }
 
-//nolint:staticcheck // deprecated method test
-func (lt *locationTestSuite) TestVolume() {
-	authorityStr := "user@host.com:21"
-	loc, err := lt.ftpfs.NewLocation(authorityStr, "/blah/")
-	lt.Require().NoError(err)
-	lt.Equal("user@host.com:21", loc.Volume(), "Volume() should return the authority string on location.")
-
-	authorityStr = "user:password@host.com"
-	loc, err = lt.ftpfs.NewLocation(authorityStr, "/blah/")
-	lt.Require().NoError(err)
-	lt.Equal("user@host.com", loc.Volume(), "Volume() should return the authority string on location.")
-}
-
 func (lt *locationTestSuite) TestPath() {
 	loc, err := lt.ftpfs.NewLocation("host.com", "/path/")
 	lt.Require().NoError(err)
@@ -497,30 +484,6 @@ func (lt *locationTestSuite) TestExists() {
 	lt.Require().Error(err, "error expected")
 	lt.Require().ErrorIs(err, errClientGetter, "err should be correct type")
 	lt.False(exists, "exists should be false on error")
-}
-
-func (lt *locationTestSuite) TestChangeDir() {
-	loc := &Location{fileSystem: lt.ftpfs, path: "/", authority: authority.Authority{}}
-
-	err1 := loc.ChangeDir("../")
-	lt.Require().NoError(err1, "no error expected")
-	lt.Equal("/", loc.Path())
-
-	err2 := loc.ChangeDir("hello/")
-	lt.Require().NoError(err2, "no error expected")
-	lt.Equal("/hello/", loc.Path())
-
-	err3 := loc.ChangeDir("../.././../")
-	lt.Require().NoError(err3, "no error expected")
-	lt.Equal("/", loc.Path())
-
-	err4 := loc.ChangeDir("here/is/a/path/")
-	lt.Require().NoError(err4, "no error expected")
-	lt.Equal("/here/is/a/path/", loc.Path())
-
-	err5 := loc.ChangeDir("../")
-	lt.Require().NoError(err5, "no error expected")
-	lt.Equal("/here/is/a/", loc.Path())
 }
 
 func (lt *locationTestSuite) TestNewLocation() {

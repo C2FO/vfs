@@ -199,7 +199,6 @@ IncludeInsecureCiphers bool \- If set to true, includes insecure cipher suites i
   - [func \(fs \*FileSystem\) WithOptions\(opts vfs.Options\) \*FileSystem](<#FileSystem.WithOptions>)
 - [type Location](<#Location>)
   - [func \(l \*Location\) Authority\(\) authority.Authority](<#Location.Authority>)
-  - [func \(l \*Location\) ChangeDir\(relativePath string\) error](<#Location.ChangeDir>)
   - [func \(l \*Location\) DeleteFile\(fileName string, \_ ...options.DeleteOption\) error](<#Location.DeleteFile>)
   - [func \(l \*Location\) Exists\(\) \(bool, error\)](<#Location.Exists>)
   - [func \(l \*Location\) FileSystem\(\) vfs.FileSystem](<#Location.FileSystem>)
@@ -212,7 +211,6 @@ IncludeInsecureCiphers bool \- If set to true, includes insecure cipher suites i
   - [func \(l \*Location\) Path\(\) string](<#Location.Path>)
   - [func \(l \*Location\) String\(\) string](<#Location.String>)
   - [func \(l \*Location\) URI\(\) string](<#Location.URI>)
-  - [func \(l \*Location\) Volume\(\) string](<#Location.Volume>)
 - [type Options](<#Options>)
 
 
@@ -599,21 +597,6 @@ func (l *Location) Authority() authority.Authority
 
 Authority returns the Authority the location is contained in.
 
-<a name="Location.ChangeDir"></a>
-### func \(\*Location\) ChangeDir
-
-```go
-func (l *Location) ChangeDir(relativePath string) error
-```
-
-ChangeDir takes a relative path and modifies the underlying Location's path. The caller is modified by this so the only return is any error. For this implementation there are no errors.
-
-Deprecated: Use NewLocation instead:
-
-```
-loc, err := loc.NewLocation("../../")
-```
-
 <a name="Location.DeleteFile"></a>
 ### func \(\*Location\) DeleteFile
 
@@ -703,7 +686,7 @@ NewFile uses the properties of the calling location to generate a vfs.File \(bac
 func (l *Location) NewLocation(relativePath string) (vfs.Location, error)
 ```
 
-NewLocation makes a copy of the underlying Location, then modifies its path by calling ChangeDir with the relativePath argument, returning the resulting location. The only possible errors come from the call to ChangeDir, which, for the FTP implementation doesn't ever result in an error.
+NewLocation returns a new Location for relativePath, resolved against the current Location's path. The current Location is not modified.
 
 <a name="Location.Path"></a>
 ### func \(\*Location\) Path
@@ -731,21 +714,6 @@ func (l *Location) URI() string
 ```
 
 URI returns the Location's URI as a string.
-
-<a name="Location.Volume"></a>
-### func \(\*Location\) Volume
-
-```go
-func (l *Location) Volume() string
-```
-
-Volume returns the Authority the location is contained in.
-
-Deprecated: Use Authority instead.
-
-```
-authStr := loc.Authority().String()
-```
 
 <a name="Options"></a>
 ## type Options
