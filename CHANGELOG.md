@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI workflows now run on pull requests that target the `v8` branch.
 - CHANGELOG validation in CI now compares against the pull request's base branch instead of always comparing against `main`.
 
+### Documentation
+- Documented that versions tagged from the `v8` development branch must be prereleases.
+
 ## [[v7.42.1](https://github.com/C2FO/vfs/releases/tag/v7.42.1)] - 2027-01-01
 ### Fixed
 - `sftp`: connecting without a port, e.g. `sftp://user@host/`, now uses port 22. Previously it always failed with `too many colons in address`, as did connecting to an IPv6 address.

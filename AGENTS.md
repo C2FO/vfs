@@ -489,6 +489,7 @@ Tests no longer run on pushes to `main`; a pull request must be green before mer
 ### Long-Lived Branches
 - `v8` collects breaking changes for the next major version. Pull requests into `v8` run the same workflows as pull requests into `main`.
 - `releasegen.yml` deliberately does not list `v8`, so merging to `v8` does not publish a release.
+- `v8` is a development branch. Any version tagged from it must be a prerelease (e.g. `v8.0.0-alpha.1`). When running `releasegen.yml` by hand for `v8`, enter a prerelease version, never a final `v8.0.0`.
 - The nightly integration schedule runs only on the default branch, so it does not cover `v8`.
 - On `v8`, contrib modules require the placeholder `github.com/c2fo/vfs/v8 v8.0.0` and build against local core through a `replace` directive, because no v8 version has been published yet.
 - Before `v8` merges to `main`, publish a core v8 version (a prerelease is enough), require it in each contrib module, and remove the `replace` directives. `.github/scripts/check-contrib-replace.sh` fails pull requests into `main` that still have one.
