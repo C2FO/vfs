@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING CHANGE**: The module now requires `github.com/c2fo/vfs/v8`. Update imports from `github.com/c2fo/vfs/v7`.
+
 ## [[contrib/backend/sqlfs/v0.3.0](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fsqlfs%2Fv0.3.0)] - 2026-11-03
 ### Added
 - `Location` implements `vfs.EntryLister`, so `list.Entries` lists natively: each query returns up to 1,000 files in byte order of their path, only as entries are consumed, carries each file's size and modification time, and skips directories the listing does not descend into ([#389](https://github.com/C2FO/vfs/issues/389)).

@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/mocks"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/mocks"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // fuzzNames is deliberately full of names whose order depends on how "/" compares with their neighbors.

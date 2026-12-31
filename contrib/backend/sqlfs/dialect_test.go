@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/c2fo/vfs/contrib/backend/sqlfs"
-	"github.com/c2fo/vfs/v7/backend/testsuite"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
 )
 
 func contextDeadline() error { return context.DeadlineExceeded }

@@ -13,10 +13,10 @@ import (
 	_ftp "github.com/jlaffaye/ftp"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/ftp/mocks"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/ftp/mocks"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 var listModTime = time.Date(2024, 3, 4, 5, 6, 0, 0, time.UTC)

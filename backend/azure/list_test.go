@@ -17,11 +17,11 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/azure/mocks"
-	"github.com/c2fo/vfs/v7/backend/azure/types"
-	"github.com/c2fo/vfs/v7/list"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/azure/mocks"
+	"github.com/c2fo/vfs/v8/backend/azure/types"
+	"github.com/c2fo/vfs/v8/list"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // listingClient is a Client that can also list natively, which is what the default client looks like.

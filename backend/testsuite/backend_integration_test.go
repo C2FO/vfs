@@ -15,9 +15,9 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	_ "github.com/c2fo/vfs/v7/backend/all" // register all core backends
-	"github.com/c2fo/vfs/v7/vfssimple"
+	"github.com/c2fo/vfs/v8"
+	_ "github.com/c2fo/vfs/v8/backend/all" // register all core backends
+	"github.com/c2fo/vfs/v8/vfssimple"
 )
 
 type vfsTestSuite struct {

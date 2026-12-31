@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // Entries lists the contents of loc as a stream of entries in ascending byte order of [OrderKey], fetching from the

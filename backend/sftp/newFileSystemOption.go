@@ -1,6 +1,6 @@
 package sftp
 
-import "github.com/c2fo/vfs/v7/options"
+import "github.com/c2fo/vfs/v8/options"
 
 const (
 	optionNameClient  = "client"

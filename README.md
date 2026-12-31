@@ -1,7 +1,7 @@
 <img src="logo.jpg" width="800">
 
 [![GitHub tag](https://img.shields.io/github/tag/c2fo/vfs.svg?style=flat)](https://github.com/c2fo/vfs/releases)
-[![GoDoc](https://pkg.go.dev/badge/github.com/c2fo/vfs/v7?utm_source=godoc)](https://pkg.go.dev/github.com/c2fo/vfs/v7)
+[![GoDoc](https://pkg.go.dev/badge/github.com/c2fo/vfs/v8?utm_source=godoc)](https://pkg.go.dev/github.com/c2fo/vfs/v8)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.md)
 [![Mentioned in Awesome Go](https://awesome.re/mentioned-badge.svg)](https://github.com/avelino/awesome-go)
 [![Last Commit](https://img.shields.io/github/last-commit/c2fo/vfs)](https://github.com/c2fo/vfs/commits/main)
@@ -17,15 +17,15 @@ abstract backend details. This allows you to:
 * Simplify environment-agnostic development by keeping most logic backend-agnostic.
 * Plug in or mock storage functionality to facilitate testing and modular application design.
 
-By focusing on *[FileSystem](https://pkg.go.dev/github.com/c2fo/vfs/v7#FileSystem)*,
-*[Location](https://pkg.go.dev/github.com/c2fo/vfs/v7#Location)*, and
-*[File](https://pkg.go.dev/github.com/c2fo/vfs/v7#File)* interfaces, you can build reusable flows for file operations without
+By focusing on *[FileSystem](https://pkg.go.dev/github.com/c2fo/vfs/v8#FileSystem)*,
+*[Location](https://pkg.go.dev/github.com/c2fo/vfs/v8#Location)*, and
+*[File](https://pkg.go.dev/github.com/c2fo/vfs/v8#File)* interfaces, you can build reusable flows for file operations without
 needing to deeply understand each backend's specific APIs. Users can add or swap backends as needed, providing flexibility
 for hybrid or evolving storage requirements.
 
 ## Installation
 ```bash
-go get github.com/c2fo/vfs/v7
+go get github.com/c2fo/vfs/v8
 ```
 
 ## Quick Start
@@ -39,8 +39,8 @@ import (
     "io"
     "log"
 
-    "github.com/c2fo/vfs/v7"
-    "github.com/c2fo/vfs/v7/vfssimple"
+    "github.com/c2fo/vfs/v8"
+    "github.com/c2fo/vfs/v8/vfssimple"
 )
 
 func main() {
@@ -122,7 +122,7 @@ fs := s3.NewFileSystem(s3.WithOptions(s3.Options{DisableWriteBuffer: true}))  //
 With the buffer off, bytes stream straight to the object and are committed on `Close`, as before. `Seek` or `Read` after `Write`, and `Write` after `Seek` or `Read`, return `vfs.ErrWriteBufferDisabled` until `Close`. A file can opt back in with `newfile.WithWriteBuffer()`; when both options are passed the last one wins. Other backends ignore these options. Copies and moves into `s3`, `gs`, or `azure` from another backend, and `s3` and `azure` `Touch`, never use a temp file.
 
 ## Advanced Usage
-* See the [GoDoc](https://pkg.go.dev/github.com/c2fo/vfs/v7) for deeper technical details, backend-specific options, and additional APIs.
+* See the [GoDoc](https://pkg.go.dev/github.com/c2fo/vfs/v8) for deeper technical details, backend-specific options, and additional APIs.
 * Specialized operations like copying between S3 locations or advanced configs (e.g. Azure credentials) are documented in each backend doc.
 
 The pages in `docs/` are generated from the Go doc comments with `make docs`:

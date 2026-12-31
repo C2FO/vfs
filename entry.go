@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 // EntryLister is an optional interface a Location may implement to list its contents natively as a stream of

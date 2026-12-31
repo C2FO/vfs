@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/mem"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/mem"
 )
 
 func TestNewLock(t *testing.T) {

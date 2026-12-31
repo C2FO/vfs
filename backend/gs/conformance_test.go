@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7/backend/testsuite"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8/backend/testsuite"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 // TestConformance runs the VFS conformance test suite against the GCS backend.

@@ -16,8 +16,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"github.com/c2fo/vfs/v7/utils"
-	"github.com/c2fo/vfs/v7/utils/authority"
+	"github.com/c2fo/vfs/v8/utils"
+	"github.com/c2fo/vfs/v8/utils/authority"
 )
 
 const systemWideKnownHosts = "/etc/ssh/ssh_known_hosts"

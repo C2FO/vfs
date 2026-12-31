@@ -12,9 +12,9 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend"
-	_os "github.com/c2fo/vfs/v7/backend/os"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend"
+	_os "github.com/c2fo/vfs/v8/backend/os"
 )
 
 /**********************************

@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/contrib/vfsevents/v2`, and the module requires `github.com/c2fo/vfs/v8`. Update imports of both.
+
 ## [[contrib/vfsevents/v1.7.0](https://github.com/C2FO/vfs/releases/tag/contrib%2Fvfsevents%2Fv1.7.0)] - 2026-11-30
 ### Security
 - Updated indirect dependencies `go.opentelemetry.io/otel/sdk` and `go.opentelemetry.io/otel/trace` to v1.47.0 to resolve GHSA-q7gw-24fr-5p69 (CVE-2026-128085).

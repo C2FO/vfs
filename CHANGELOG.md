@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/v8`. Update imports from `github.com/c2fo/vfs/v7`.
+
 ### Fixed
 - CI workflows now run on pull requests that target the `v8` branch.
 - CHANGELOG validation in CI now compares against the pull request's base branch instead of always comparing against `main`.

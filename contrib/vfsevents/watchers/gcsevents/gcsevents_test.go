@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/c2fo/vfs/contrib/vfsevents"
-	"github.com/c2fo/vfs/contrib/vfsevents/watchers/gcsevents/mocks"
-	"github.com/c2fo/vfs/v7/vfssimple"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2"
+	"github.com/c2fo/vfs/contrib/vfsevents/v2/watchers/gcsevents/mocks"
+	"github.com/c2fo/vfs/v8/vfssimple"
 )
 
 type GCSWatcherTestSuite struct {

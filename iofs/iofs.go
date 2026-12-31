@@ -10,8 +10,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 // validName reports whether name can be resolved. It is fs.ValidPath, plus, on Windows, no backslash: the os backend

@@ -7,8 +7,8 @@ package mocks
 import (
 	"io"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/azure/types"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/azure/types"
 	mock "github.com/stretchr/testify/mock"
 )
 

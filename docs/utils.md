@@ -5,7 +5,7 @@
 # utils
 
 ```go
-import "github.com/c2fo/vfs/v7/utils"
+import "github.com/c2fo/vfs/v8/utils"
 ```
 
 Package utils provides utility functions for working with file paths, URIs, and other common operations.

@@ -3,7 +3,7 @@ package s3
 import (
 	"fmt"
 
-	"github.com/c2fo/vfs/v7/options/newfile"
+	"github.com/c2fo/vfs/v8/options/newfile"
 )
 
 // BeginSequentialWrite implements utils.SequentialWriter. When the file has not been written, seeked or read and was

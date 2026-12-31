@@ -8,8 +8,8 @@ The OS backend interacts directly with the local operating system's file system.
 It can be initialized using the backend registry:
 
 	import(
-	    "github.com/c2fo/vfs/v7/backend"
-	    _os "github.com/c2fo/vfs/v7/backend/os"
+	    "github.com/c2fo/vfs/v8/backend"
+	    _os "github.com/c2fo/vfs/v8/backend/os"
 	)
 
 	func UseFs() error {
@@ -20,7 +20,7 @@ It can be initialized using the backend registry:
 
 Or by calling directly:
 
-	import _os "github.com/c2fo/vfs/v7/backend/os"
+	import _os "github.com/c2fo/vfs/v8/backend/os"
 
 	func DoSomething() {
 	    fs := _os.NewFileSystem()

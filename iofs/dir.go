@@ -8,8 +8,8 @@ import (
 	"path"
 	"sort"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/list"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/list"
 )
 
 // dirFile is an open directory. Its entries are streamed from a non-recursive listing as ReadDir asks for them.

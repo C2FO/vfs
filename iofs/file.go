@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 )
 
 const (

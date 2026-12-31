@@ -5,7 +5,7 @@
 # authority
 
 ```go
-import "github.com/c2fo/vfs/v7/utils/authority"
+import "github.com/c2fo/vfs/v8/utils/authority"
 ```
 
 Package authority provides a struct for parsing and manipulating URI authority strings.

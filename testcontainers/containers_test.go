@@ -29,12 +29,12 @@ import (
 	"golang.org/x/crypto/ssh"
 	"google.golang.org/api/option"
 
-	"github.com/c2fo/vfs/v7/backend"
-	"github.com/c2fo/vfs/v7/backend/azure"
-	"github.com/c2fo/vfs/v7/backend/ftp"
-	"github.com/c2fo/vfs/v7/backend/gs"
-	"github.com/c2fo/vfs/v7/backend/s3"
-	"github.com/c2fo/vfs/v7/backend/sftp"
+	"github.com/c2fo/vfs/v8/backend"
+	"github.com/c2fo/vfs/v8/backend/azure"
+	"github.com/c2fo/vfs/v8/backend/ftp"
+	"github.com/c2fo/vfs/v8/backend/gs"
+	"github.com/c2fo/vfs/v8/backend/s3"
+	"github.com/c2fo/vfs/v8/backend/sftp"
 )
 
 // The container-provisioning approach in this file is derived from the
