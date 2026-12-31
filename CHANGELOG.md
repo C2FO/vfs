@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI workflows now run on pull requests that target the `v8` branch.
 - CHANGELOG validation in CI now compares against the pull request's base branch instead of always comparing against `main`.
 
+### Documentation
+- Documented that versions tagged from the `v8` development branch must be prereleases.
+
 ## [[v7.41.0](https://github.com/C2FO/vfs/releases/tag/v7.41.0)] - 2026-12-10
 ### Security
 - Updated indirect dependency `github.com/klauspost/compress` from v1.19.2 to v1.20.2 in `testcontainers` to resolve GHSA-fpmh-frq8-7rj8 ([#425](https://github.com/C2FO/vfs/pull/425)).
