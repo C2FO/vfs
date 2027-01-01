@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [[contrib/backend/dropbox/v1.3.4](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.4)] - 2027-01-01
 ### Fixed
 - `File.MoveToFile` onto the same file now succeeds and leaves it as it is, like `MoveToLocation`. Previously it returned a `cant_move_folder_into_itself` error. This includes paths that differ only in letter case, which Dropbox can't rename, and two file systems that use the same account ([#454](https://github.com/C2FO/vfs/issues/454)).
 - `MoveToLocation` returns `vfs.ErrCopyToNotPossible` for a partly read file whichever `FileSystem` the location belongs to, and moving a new file that has not been uploaded yet onto itself through another `FileSystem` no longer deletes it ([#454](https://github.com/C2FO/vfs/issues/454)).
