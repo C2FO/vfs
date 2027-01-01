@@ -438,7 +438,15 @@ file, _ := fs.NewFile("", "/large-file.bin")
 
 **Workaround**: `Location.Exists()` checks for folder metadata but may return false for empty folders.
 
-### 6. Expensive Touch Operation ⚠️
+### 6. Delete Makes Two Requests
+
+**Limitation**: Dropbox uses one API call to delete files and folders, and deleting a folder deletes everything in it.
+
+**Impact**: `Delete()` and `DeleteFile()` look up the path first, which costs one extra request. They return an error and delete nothing if the path names a folder, or if the file is changed by someone else before the delete arrives.
+
+**Workaround**: None needed.
+
+### 7. Expensive Touch Operation ⚠️
 
 **Limitation**: No API to update timestamp without modifying content.
 

@@ -16,6 +16,9 @@ import (
 	"github.com/c2fo/vfs/v7/utils"
 )
 
+// errIsFolder is returned (wrapped) when a file is deleted but its path names a folder.
+var errIsFolder = errors.New("dropbox: path is a folder, not a file")
+
 // File implements vfs.File for Dropbox.
 type File struct {
 	location *Location
@@ -462,7 +465,8 @@ func (f *File) chunkedUpload(client Client, commitInfo *files.CommitInfo, fileSi
 	return err
 }
 
-// Delete deletes the file from Dropbox.
+// Delete deletes the file from Dropbox. It returns an error and deletes nothing if the path names a folder, or if the
+// file is changed by someone else while it is being deleted.
 func (f *File) Delete(opts ...options.DeleteOption) error {
 	if err := f.Close(); err != nil {
 		return utils.WrapDeleteError(err)
@@ -473,8 +477,23 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 		return utils.WrapDeleteError(err)
 	}
 
-	_, err = client.DeleteV2(&files.DeleteArg{
+	// delete_v2 deletes a folder and everything in it, so make sure the path names a file first.
+	metadata, err := client.GetMetadata(&files.GetMetadataArg{
 		Path: f.path,
+	})
+	if err != nil {
+		return utils.WrapDeleteError(err)
+	}
+
+	fileMetadata, ok := metadata.(*files.FileMetadata)
+	if !ok {
+		return utils.WrapDeleteError(errIsFolder)
+	}
+
+	// ParentRev limits the delete to the revision just seen, so a folder that has since replaced the file is safe.
+	_, err = client.DeleteV2(&files.DeleteArg{
+		Path:      f.path,
+		ParentRev: fileMetadata.Rev,
 	})
 	if err != nil {
 		return utils.WrapDeleteError(err)

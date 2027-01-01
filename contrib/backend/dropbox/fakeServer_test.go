@@ -61,6 +61,7 @@ var fakeRoutes = map[string]fakeRoute{
 type fakeEntry struct {
 	displayPath    string
 	isFolder       bool
+	rev            string
 	data           []byte
 	clientModified time.Time
 	serverModified time.Time
@@ -80,6 +81,7 @@ type fakeDropbox struct {
 	sessions map[string]*fakeSession
 	cursors  map[string][]map[string]any
 	nextID   int
+	nextRev  int
 
 	// routeCalls counts requests per route, so tests can assert which routes were exercised.
 	routeCalls map[string]int
@@ -272,7 +274,7 @@ func (e *fakeEntry) metadata(id string) map[string]any {
 	m[".tag"] = fakeTagFile
 	m["client_modified"] = e.clientModified.UTC().Format(fakeTimeFormat)
 	m["server_modified"] = e.serverModified.UTC().Format(fakeTimeFormat)
-	m["rev"] = "0123456789abcdef"
+	m["rev"] = e.rev
 	m["size"] = len(e.data)
 	return m
 }
@@ -488,6 +490,20 @@ func (f *fakeDropbox) deletePath(w http.ResponseWriter, arg []byte) {
 		apiError(w, "path_lookup/not_found/.", map[string]any{".tag": "path_lookup", "path_lookup": map[string]any{".tag": fakeTagNotFound}})
 		return
 	}
+	// parent_rev deletes only that revision of a file, and never a folder.
+	if in.ParentRev != "" && (e.isFolder || in.ParentRev != e.rev) {
+		conflict := fakeTagFile
+		if e.isFolder {
+			conflict = fakeConflictFolder
+		}
+		apiError(w, "path_write/conflict/"+conflict+"/.", map[string]any{
+			".tag": "path_write",
+			"path_write": map[string]any{
+				".tag": fakeTagConflict, fakeTagConflict: map[string]any{".tag": conflict},
+			},
+		})
+		return
+	}
 	meta := e.metadata(f.idFor(key))
 	for k := range f.entries {
 		if k == key || strings.HasPrefix(k, key+"/") {
@@ -552,7 +568,14 @@ func (f *fakeDropbox) commit(w http.ResponseWriter, session bool, path, mode str
 	if clientModified != nil {
 		cm = clientModified.UTC()
 	}
-	entry := &fakeEntry{displayPath: path, data: append([]byte(nil), data...), clientModified: cm, serverModified: now}
+	f.nextRev++
+	entry := &fakeEntry{
+		displayPath:    path,
+		rev:            fmt.Sprintf("%016x", f.nextRev),
+		data:           append([]byte(nil), data...),
+		clientModified: cm,
+		serverModified: now,
+	}
 	f.entries[key] = entry
 	return true
 }

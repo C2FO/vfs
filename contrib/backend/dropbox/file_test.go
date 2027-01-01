@@ -261,8 +261,12 @@ func (s *FileTestSuite) TestSeek() {
 func (s *FileTestSuite) TestDelete() {
 	s.Run("Success - deletes file", func() {
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.MatchedBy(func(arg *files.DeleteArg) bool {
-				return arg.Path == "/test/path/file.txt"
+				return arg.Path == "/test/path/file.txt" && arg.ParentRev == "rev1"
 			})).
 			Return(&files.DeleteResult{}, nil).
 			Once()
@@ -273,12 +277,36 @@ func (s *FileTestSuite) TestDelete() {
 
 	s.Run("Error - API error", func() {
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(nil, errors.New("api error")).
 			Once()
 
 		err := s.file.Delete()
 		s.Require().Error(err)
+	})
+
+	s.Run("Error - path names a folder", func() {
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FolderMetadata{}, nil).
+			Once()
+
+		// No DeleteV2 expectation: the mock fails the test if a delete is sent.
+		s.Require().ErrorIs(s.file.Delete(), errIsFolder)
+	})
+
+	s.Run("Error - metadata request fails", func() {
+		boom := errors.New("path/not_found")
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(nil, boom).
+			Once()
+
+		s.Require().ErrorIs(s.file.Delete(), boom)
 	})
 }
 
@@ -873,6 +901,10 @@ func (s *FileTestSuite) TestMoveToLocation() {
 
 		// Mock for Delete
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(&files.DeleteResult{}, nil).
 			Once()
@@ -1111,6 +1143,10 @@ func (s *FileTestSuite) TestMoveToLocationDeleteError() {
 
 		// Mock for Delete - fails
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(nil, errors.New("delete failed")).
 			Once()
@@ -1162,6 +1198,10 @@ func (s *FileTestSuite) TestDeleteWithTempFiles() {
 			Once()
 
 		// Then delete
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
 		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(&files.DeleteResult{}, nil).
