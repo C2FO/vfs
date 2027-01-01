@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- `File.MoveToFile` onto the same file now succeeds and leaves it as it is, like `MoveToLocation`. Previously it returned a `cant_move_folder_into_itself` error ([#454](https://github.com/C2FO/vfs/issues/454)).
 
 ## [[contrib/backend/dropbox/v1.3.3](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.3)] - 2027-01-01
 ### Fixed

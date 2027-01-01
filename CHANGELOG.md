@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- `mem`, `s3`, `gs`, `azure`, `sftp`: moving a file onto itself no longer deletes it. The move succeeds and leaves the file as it is ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `sftp`: copying a file onto itself no longer truncates it ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `sftp`: moving a file that doesn't exist onto one that does no longer deletes the target before failing ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `backend/testsuite`: `RunFileTests` checks these cases, so a third-party backend that loses a file this way now fails the suite.
 
 ## [[v7.41.5](https://github.com/C2FO/vfs/releases/tag/v7.41.5)] - 2027-01-01
 ### Fixed

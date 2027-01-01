@@ -16,6 +16,7 @@ import (
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend"
 	"github.com/c2fo/vfs/v7/backend/azure/types"
+	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/options/delete"
 	"github.com/c2fo/vfs/v7/options/newfile"
@@ -634,7 +635,21 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 }
 
 // MoveToLocation copies the receiver to the passed location. After the copy succeeds, the original is deleted.
+// Moving a file to the location it is already in leaves it as it is.
 func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
+	if loc, ok := location.(*Location); ok {
+		target, err := loc.NewFile(f.Name())
+		if err != nil {
+			return nil, utils.WrapMoveToLocationError(err)
+		}
+		if f.isSameFile(target.(*File)) {
+			if err := samefile.Keep(f, target); err != nil {
+				return nil, utils.WrapMoveToLocationError(err)
+			}
+			return target, nil
+		}
+	}
+
 	newFile, err := f.CopyToLocation(location)
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
@@ -643,13 +658,34 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 	return newFile, f.Delete()
 }
 
-// MoveToFile copies the receiver to the specified file and deletes the original file.
+// MoveToFile copies the receiver to the specified file and deletes the original file. Moving a file onto itself leaves
+// it as it is.
 func (f *File) MoveToFile(file vfs.File) error {
+	if target, ok := file.(*File); ok && f.isSameFile(target) {
+		if err := samefile.Keep(f, target); err != nil {
+			return utils.WrapMoveToFileError(err)
+		}
+		return nil
+	}
+
 	if err := f.CopyToFile(file); err != nil {
 		return utils.WrapMoveToFileError(err)
 	}
 
 	return f.Delete()
+}
+
+// isSameFile reports whether both handles name the same blob. Container names are unique within a storage account, so
+// the credentials used to reach the container don't matter.
+func (f *File) isSameFile(target *File) bool {
+	if f.Path() != target.Path() || f.location.Authority().String() != target.location.Authority().String() {
+		return false
+	}
+	if f.location.fileSystem == target.location.fileSystem {
+		return true
+	}
+	src, dst := f.location.fileSystem.options, target.location.fileSystem.options
+	return src.ServiceURL == dst.ServiceURL && src.AccountName == dst.AccountName
 }
 
 // Delete deletes the file.

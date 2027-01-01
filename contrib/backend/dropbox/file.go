@@ -721,6 +721,12 @@ func (f *File) MoveToFile(targetFile vfs.File) error {
 
 	// If target is also Dropbox, use native move
 	if tf, ok := targetFile.(*File); ok && f.location.fileSystem == tf.location.fileSystem {
+		// Dropbox refuses to move a file onto itself, while CopyToFile leaves it as it is. A path that differs only in
+		// letter case is a rename, which Dropbox accepts.
+		if f.path == tf.path {
+			return utils.WrapMoveToFileError(f.CopyToFile(tf))
+		}
+
 		client, err := f.location.fileSystem.Client()
 		if err != nil {
 			return utils.WrapMoveToFileError(err)

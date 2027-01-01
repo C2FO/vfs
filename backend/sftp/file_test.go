@@ -664,9 +664,58 @@ func (ts *fileTestSuite) TestMoveToFile_fileExists() {
 	targetClient.EXPECT().Stat(targetFile.path).Return(targetFileInfo, nil).Once()
 	targetClient.EXPECT().Remove(targetFile.path).Return(nil).Once()
 
+	// the source is checked before the target is removed
+	sourceFileInfo := mocks.NewFileInfo(ts.T())
+	sourceFileInfo.EXPECT().Size().Return(4).Once()
+	sourceClient.EXPECT().Stat(sourceFile.path).Return(sourceFileInfo, nil).Once()
+
 	// run tests
 	err = sourceFile.MoveToFile(targetFile)
 	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
+}
+
+// newMockFile returns a file on host1.com backed by client.
+func (ts *fileTestSuite) newMockFile(client Client, auth, filePath string) *File {
+	a, err := authority.NewAuthority(auth)
+	ts.Require().NoError(err)
+	return &File{
+		location: &Location{fileSystem: &FileSystem{sftpclient: client}, authority: a},
+		path:     filePath,
+	}
+}
+
+func (ts *fileTestSuite) TestMoveToFile_missingSourceKeepsTarget() {
+	sourceClient := mocks.NewClient(ts.T())
+	sourceClient.EXPECT().Stat("/some/path.txt").Return(nil, os.ErrNotExist).Once()
+	source := ts.newMockFile(sourceClient, "user@host1.com:22", "/some/path.txt")
+
+	// no Remove is expected, so deleting the target fails the test
+	targetInfo := mocks.NewFileInfo(ts.T())
+	targetInfo.EXPECT().IsDir().Return(true).Once()
+	targetClient := mocks.NewClient(ts.T())
+	targetClient.EXPECT().Stat(mock.Anything).Return(targetInfo, nil).Twice()
+	target := ts.newMockFile(targetClient, "user@host1.com:22", "/some/other/path.txt")
+
+	ts.Require().ErrorIs(source.MoveToFile(target), os.ErrNotExist)
+}
+
+func (ts *fileTestSuite) TestIsSameFile() {
+	source := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
+	tests := []struct {
+		name, authority, path string
+		expected              bool
+	}{
+		{name: "same file", authority: "user@host1.com:22", path: "/some/path.txt", expected: true},
+		{name: "different path", authority: "user@host1.com:22", path: "/other/path.txt"},
+		{name: "different user", authority: "other@host1.com:22", path: "/some/path.txt"},
+		{name: "different host", authority: "user@host2.com:22", path: "/some/path.txt"},
+		{name: "different port", authority: "user@host1.com:2222", path: "/some/path.txt"},
+	}
+	for _, tt := range tests {
+		ts.Run(tt.name, func() {
+			ts.Equal(tt.expected, source.isSameFile(ts.newMockFile(nil, tt.authority, tt.path)))
+		})
+	}
 }
 
 func (ts *fileTestSuite) TestMoveToLocation() {

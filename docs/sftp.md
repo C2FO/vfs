@@ -392,7 +392,7 @@ Close calls the underlying sftp.File Close, if opened, and clears the internal p
 func (f *File) CopyToFile(file vfs.File) (err error)
 ```
 
-CopyToFile puts the contents of File into the targetFile passed.
+CopyToFile puts the contents of File into the targetFile passed. Copying a file onto itself leaves it as it is, because opening it for writing would truncate it before it had been read.
 
 <a name="File.CopyToLocation"></a>
 ### func \(\*File\) CopyToLocation
@@ -446,7 +446,7 @@ Location returns a vfs.Location at the location of the file. IE: if file is at s
 func (f *File) MoveToFile(t vfs.File) error
 ```
 
-MoveToFile puts the contents of File into the targetFile passed using File.CopyToFile. If the copy succeeds, the source file is deleted. Any errors from the copy or delete are returned. If the given location is also sftp AND for the same user and host, the sftp Rename method is used, otherwise we'll do an io.Copy to the destination file then delete source file.
+MoveToFile puts the contents of File into the targetFile passed using File.CopyToFile. If the copy succeeds, the source file is deleted. Any errors from the copy or delete are returned. If the given location is also sftp AND for the same user and host, the sftp Rename method is used, otherwise we'll do an io.Copy to the destination file then delete source file. Moving a file onto itself leaves it as it is.
 
 <a name="File.MoveToLocation"></a>
 ### func \(\*File\) MoveToLocation

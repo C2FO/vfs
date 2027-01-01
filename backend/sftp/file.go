@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/utils"
 )
@@ -140,12 +141,17 @@ func (f *File) Location() vfs.Location {
 // If the copy succeeds, the source file is deleted. Any errors from the copy or delete are
 // returned.
 // If the given location is also sftp AND for the same user and host, the sftp Rename method is used, otherwise
-// we'll do an io.Copy to the destination file then delete source file.
+// we'll do an io.Copy to the destination file then delete source file. Moving a file onto itself leaves it as it is.
 func (f *File) MoveToFile(t vfs.File) error {
+	if f.isSameFile(t) {
+		if err := samefile.Keep(f, t); err != nil {
+			return utils.WrapMoveToFileError(err)
+		}
+		return nil
+	}
+
 	// sftp rename if vfs is sftp and for the same user/host
-	if f.Location().FileSystem().Scheme() == t.Location().FileSystem().Scheme() &&
-		f.Location().Authority().UserInfo().Username() == t.Location().Authority().UserInfo().Username() &&
-		f.Location().Authority().HostPortStr() == t.Location().Authority().HostPortStr() {
+	if f.isSameServer(t) {
 		// ensure destination exists before moving
 		exists, err := t.Location().Exists()
 		if err != nil {
@@ -172,6 +178,10 @@ func (f *File) MoveToFile(t vfs.File) error {
 			return utils.WrapMoveToFileError(err)
 		}
 		if exists {
+			// the rename below would fail without a source, but by then the target would be gone
+			if _, err := f.Size(); err != nil {
+				return utils.WrapMoveToFileError(err)
+			}
 			err := t.Delete()
 			if err != nil {
 				return utils.WrapMoveToFileError(err)
@@ -198,8 +208,28 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 	return newFile, f.MoveToFile(newFile)
 }
 
-// CopyToFile puts the contents of File into the targetFile passed.
+// isSameServer reports whether t is also an sftp file, reached with the same user and host.
+func (f *File) isSameServer(t vfs.File) bool {
+	return f.Location().FileSystem().Scheme() == t.Location().FileSystem().Scheme() &&
+		f.Location().Authority().UserInfo().Username() == t.Location().Authority().UserInfo().Username() &&
+		f.Location().Authority().HostPortStr() == t.Location().Authority().HostPortStr()
+}
+
+// isSameFile reports whether t names the same file on the same server.
+func (f *File) isSameFile(t vfs.File) bool {
+	return f.isSameServer(t) && f.Path() == t.Path()
+}
+
+// CopyToFile puts the contents of File into the targetFile passed. Copying a file onto itself leaves it as it is,
+// because opening it for writing would truncate it before it had been read.
 func (f *File) CopyToFile(file vfs.File) (err error) {
+	if f.isSameFile(file) {
+		if err := samefile.Keep(f, file); err != nil {
+			return utils.WrapCopyToFileError(err)
+		}
+		return nil
+	}
+
 	// Close file (f) reader regardless of an error
 	defer func() {
 		// close writer

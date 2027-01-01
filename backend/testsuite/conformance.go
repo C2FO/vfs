@@ -612,6 +612,10 @@ func RunFileTests(t *testing.T, baseLoc vfs.Location, opts ConformanceOptions) {
 		})
 	}
 
+	t.Run("SameFile", func(t *testing.T) {
+		runSameFileTests(t, srcLoc)
+	})
+
 	// Touch tests
 	touchedFile, err := srcLoc.NewFile("touch.txt")
 	require.NoError(t, err)
