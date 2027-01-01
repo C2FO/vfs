@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 	_ "modernc.org/sqlite"
+
+	"github.com/c2fo/vfs/v7/options"
 )
 
 type codedError struct{ code int }
@@ -332,8 +334,9 @@ func (s *TransientTestSuite) SetupTest() {
 	s.db = db
 }
 
-func (s *TransientTestSuite) newFS(mq *mockQuerier) *FileSystem {
-	fsys, err := NewFileSystem(withQuerier(mq), WithDialect(SQLite()), WithOperationTimeout(50*time.Millisecond))
+func (s *TransientTestSuite) newFS(mq *mockQuerier, opts ...options.NewFileSystemOption[FileSystem]) *FileSystem {
+	all := append([]options.NewFileSystemOption[FileSystem]{withQuerier(mq), WithDialect(SQLite())}, opts...)
+	fsys, err := NewFileSystem(all...)
 	s.Require().NoError(err)
 	return fsys
 }
@@ -394,7 +397,7 @@ func (s *TransientTestSuite) TestOperationTimeout() {
 			return nil, ctx.Err()
 		})
 
-	loc, err := s.newFS(mq).NewLocation("documents", "/")
+	loc, err := s.newFS(mq, WithOperationTimeout(50*time.Millisecond)).NewLocation("documents", "/")
 	s.Require().NoError(err)
 	_, err = loc.List()
 	s.Require().ErrorIs(err, ErrTimeout)
