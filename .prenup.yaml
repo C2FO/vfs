@@ -43,7 +43,11 @@ tasks:
     # common git directory; mounting at host paths keeps that pointer
     # resolvable inside the container. The paths are resolved by the shell
     # so this works with any installed prenup version.
+    #
+    # GITHUB_BASE_REF makes releasegen compare against origin/v8. Without it
+    # the comparison is against origin/main, where the entries already on v8
+    # count as new. Remove it when v8 merges to main.
     command: |
       R=$(git rev-parse --show-toplevel)
       C=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
-      docker run --rm --pull=always -v "$R:$R" -v "$C:$C" ghcr.io/c2fo/releasegen:v1 validate --repo-root "$R"
+      docker run --rm --pull=always -e GITHUB_BASE_REF=v8 -v "$R:$R" -v "$C:$C" ghcr.io/c2fo/releasegen:v1 validate --repo-root "$R"
