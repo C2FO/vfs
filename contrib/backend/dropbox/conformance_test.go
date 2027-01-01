@@ -443,6 +443,80 @@ func (s *FakeServerTestSuite) TestDeleteRefusedWhenPathChanges() {
 	}
 }
 
+func (s *FakeServerTestSuite) TestCopyKeepsFiles() {
+	tests := []struct {
+		name        string
+		operation   func(fs *FileSystem) error
+		expectError bool
+	}{
+		{
+			name: "copy onto itself",
+			operation: func(fs *FileSystem) error {
+				return copyFile(fs, "/base/a.txt", "/base/a.txt")
+			},
+		},
+		{
+			name: "copy onto itself with different letter case",
+			operation: func(fs *FileSystem) error {
+				return copyFile(fs, "/base/a.txt", "/Base/A.txt")
+			},
+		},
+		{
+			name: "move to the location it is already in",
+			operation: func(fs *FileSystem) error {
+				src, err := fs.NewFile("", "/base/a.txt")
+				if err != nil {
+					return err
+				}
+				_, err = src.MoveToLocation(src.Location())
+				return err
+			},
+		},
+		{
+			name: "copy a missing file onto an existing one",
+			operation: func(fs *FileSystem) error {
+				return copyFile(fs, "/base/missing.txt", "/base/a.txt")
+			},
+			expectError: true,
+		},
+	}
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			fake, client := newFakeClient(s.T())
+			_, err := client.Upload(files.NewUploadArg("/base/a.txt"), strings.NewReader("content"))
+			s.Require().NoError(err)
+
+			err = tt.operation(NewFileSystem(WithClient(client)))
+			if tt.expectError {
+				s.Require().ErrorIs(err, iofs.ErrNotExist)
+			} else {
+				s.Require().NoError(err)
+			}
+			s.Zero(fake.calls("delete_v2"), "nothing may be deleted")
+
+			_, body, err := client.Download(files.NewDownloadArg("/base/a.txt"))
+			s.Require().NoError(err)
+			defer func() { _ = body.Close() }()
+			content, err := io.ReadAll(body)
+			s.Require().NoError(err)
+			s.Equal("content", string(content))
+		})
+	}
+}
+
+func copyFile(fs *FileSystem, from, to string) error {
+	src, err := fs.NewFile("", from)
+	if err != nil {
+		return err
+	}
+	dst, err := fs.NewFile("", to)
+	if err != nil {
+		return err
+	}
+	return src.CopyToFile(dst)
+}
+
 func (s *FakeServerTestSuite) TestRelocationIntoItselfRefused() {
 	up := files.NewUploadArg("/dir/a.txt")
 	_, err := s.client.Upload(up, bytes.NewReader([]byte("a")))
