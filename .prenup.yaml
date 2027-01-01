@@ -35,4 +35,13 @@ tasks:
     # running whatever was first cached locally, even after newer v1.x
     # images ship. Cost is one HTTP HEAD per invocation; layers stay
     # cached so re-downloads only happen on a real version bump.
-    command: docker run --rm --pull=always -v "{{.repo_root}}:/workspace" ghcr.io/c2fo/releasegen:v1 validate --repo-root /workspace
+    #
+    # The checkout and the shared git directory are both mounted at their
+    # host paths. In a linked worktree .git is a file that points into the
+    # common git directory; mounting at host paths keeps that pointer
+    # resolvable inside the container. The paths are resolved by the shell
+    # so this works with any installed prenup version.
+    command: |
+      R=$(git rev-parse --show-toplevel)
+      C=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
+      docker run --rm --pull=always -v "$R:$R" -v "$C:$C" ghcr.io/c2fo/releasegen:v1 validate --repo-root "$R"

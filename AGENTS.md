@@ -109,7 +109,7 @@ CI runs on Linux, macOS, and Windows. Common Windows pitfalls:
 
 #### Pre-commit Hook
 - `.prenup.yaml` configures [prenup](https://github.com/c2fo/prenup) to run tests, `golangci-lint`, and `releasegen validate` on the modules touched by a commit.
-- The `releasegen validate` step can't open a linked git worktree (`repository does not exist`). When committing from a worktree, use `git commit --no-verify`; the CHANGELOG is still validated in CI.
+- The `releasegen validate` task mounts the checkout and the common git directory at their host paths, so it runs from a linked worktree. CI validates the CHANGELOG as well.
 
 #### Code Style
 - Follow standard Go idioms and conventions
