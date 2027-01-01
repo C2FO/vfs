@@ -18,7 +18,9 @@ tasks:
       - '**/*.go'
   - name: Run golangci-lint
     default_selected: true
-    command: "golangci-lint run --new-from-rev HEAD --max-same-issues 0 --build-tags=vfsintegration ./..."
+    # Modules are linted in parallel, and without --allow-parallel-runners
+    # golangci-lint exits with an error when another run is in progress.
+    command: "golangci-lint run --allow-parallel-runners --new-from-rev HEAD --max-same-issues 0 --build-tags=vfsintegration ./..."
     per_module: true
     paths:
       - '**/*.go'
