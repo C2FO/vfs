@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- `sftp`: connecting without a port, e.g. `sftp://user@host/`, now uses port 22. Previously it always failed with `too many colons in address`, as did connecting to an IPv6 address.
 
 ## [[v7.42.0](https://github.com/C2FO/vfs/releases/tag/v7.42.0)] - 2027-01-01
 ### Added
