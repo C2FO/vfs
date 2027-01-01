@@ -260,6 +260,9 @@ lies below a file, lists nothing; a location that is itself a file is an error. 
 access to matches `fs.ErrPermission`, and a 401 (an expired token, for example) is reported once and ends
 the listing.
 
+### Shared Folder Shortcuts
+Shortcuts to shared folders are not supported and may be listed as files ([#400](https://github.com/C2FO/vfs/issues/400)).
+
 ### Folders Are Not Files
 
 `Delete`, `CopyToFile`/`CopyToLocation` and `MoveToFile`/`MoveToLocation` return an error when the
