@@ -2,7 +2,9 @@ package dropbox
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	iofs "io/fs"
 	"os"
 	"path"
 	"strings"
@@ -14,6 +16,14 @@ import (
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/utils"
+)
+
+var (
+	// errIsFolder is returned (wrapped) when a file is deleted or moved but its path names a folder.
+	errIsFolder = errors.New("dropbox: path is a folder, not a file")
+
+	// errNoRevision is returned (wrapped) when a file cannot be deleted safely because its revision is unknown.
+	errNoRevision = errors.New("dropbox: file metadata has no revision")
 )
 
 // File implements vfs.File for Dropbox.
@@ -462,7 +472,8 @@ func (f *File) chunkedUpload(client Client, commitInfo *files.CommitInfo, fileSi
 	return err
 }
 
-// Delete deletes the file from Dropbox.
+// Delete deletes the file from Dropbox. It returns an error and deletes nothing if the path names a folder, or if the
+// file is changed by someone else while it is being deleted. The error for a missing file matches fs.ErrNotExist.
 func (f *File) Delete(opts ...options.DeleteOption) error {
 	if err := f.Close(); err != nil {
 		return utils.WrapDeleteError(err)
@@ -473,14 +484,52 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 		return utils.WrapDeleteError(err)
 	}
 
-	_, err = client.DeleteV2(&files.DeleteArg{
-		Path: f.path,
-	})
+	// delete_v2 deletes a folder and everything in it, so make sure the path names a file first.
+	metadata, err := f.requireFile(client)
 	if err != nil {
 		return utils.WrapDeleteError(err)
 	}
 
+	// The SDK omits an empty ParentRev, which would make the delete unconditional.
+	if metadata.Rev == "" {
+		return utils.WrapDeleteError(errNoRevision)
+	}
+
+	// ParentRev limits the delete to the revision just seen, so a folder that has since replaced the file is safe.
+	_, err = client.DeleteV2(&files.DeleteArg{
+		Path:      f.path,
+		ParentRev: metadata.Rev,
+	})
+	if err != nil {
+		return utils.WrapDeleteError(wrapNotFound(err))
+	}
+
 	return nil
+}
+
+// requireFile returns the metadata of the file, or an error if the path names a folder or nothing at all.
+func (f *File) requireFile(client Client) (*files.FileMetadata, error) {
+	metadata, err := client.GetMetadata(&files.GetMetadataArg{
+		Path: f.path,
+	})
+	if err != nil {
+		return nil, wrapNotFound(err)
+	}
+
+	fileMetadata, ok := metadata.(*files.FileMetadata)
+	if !ok {
+		return nil, errIsFolder
+	}
+
+	return fileMetadata, nil
+}
+
+// wrapNotFound makes a Dropbox "not found" error match fs.ErrNotExist.
+func wrapNotFound(err error) error {
+	if isNotFoundError(err) {
+		return fmt.Errorf("%w: %w", iofs.ErrNotExist, err)
+	}
+	return err
 }
 
 // Touch creates an empty file or updates the timestamp of an existing file.
@@ -677,6 +726,20 @@ func (f *File) MoveToFile(targetFile vfs.File) error {
 
 // MoveToLocation moves the file to the target location.
 func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
+	// A native copy also accepts a folder, which Delete then refuses, so check the source before copying anything.
+	if l, ok := location.(*Location); ok && l != nil && l.fileSystem == f.location.fileSystem {
+		if f.cursorPos != 0 {
+			return nil, utils.WrapMoveToLocationError(vfs.ErrCopyToNotPossible)
+		}
+		client, err := f.location.fileSystem.Client()
+		if err != nil {
+			return nil, utils.WrapMoveToLocationError(err)
+		}
+		if _, err := f.requireFile(client); err != nil {
+			return nil, utils.WrapMoveToLocationError(err)
+		}
+	}
+
 	newFile, err := f.CopyToLocation(location)
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
