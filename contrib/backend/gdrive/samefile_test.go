@@ -2,6 +2,7 @@ package gdrive
 
 import (
 	"io"
+	iofs "io/fs"
 	"time"
 
 	"github.com/stretchr/testify/mock"
@@ -56,7 +57,9 @@ func (s *FileFakeDriveTestSuite) TestMoveOntoItself() {
 	}
 
 	s.Run("missing file", func() {
-		s.Require().ErrorIs(s.file(fs, "/dir/none.txt").MoveToFile(s.file(fs, "/dir/none.txt")), ErrNotFound)
+		err := s.file(fs, "/dir/none.txt").MoveToFile(s.file(fs, "/dir/none.txt"))
+		s.Require().ErrorIs(err, ErrNotFound)
+		s.Require().ErrorIs(err, iofs.ErrNotExist)
 	})
 	s.Run("folder", func() {
 		s.Require().ErrorIs(s.file(fs, "/dir").MoveToFile(s.file(fs, "/dir")), ErrNotFound)
@@ -71,7 +74,9 @@ func (s *FileTestSuite) TestMoveToSamePathOnAnotherAccount() {
 	s.Require().NoError(err)
 	s.client.EXPECT().GetItem(mock.Anything, "a").Return(&types.Item{ID: "1", ModTime: now}, nil)
 
-	s.Run("failed lookup", func() {
+	s.Run("failed lookup discards the target's write", func() {
+		_, err := target.Write([]byte("draft"))
+		s.Require().NoError(err)
 		otherClient.EXPECT().GetItem(mock.Anything, "a").Return(nil, errBoom).Once()
 		s.Require().ErrorIs(s.newFile("/a").MoveToFile(target), errBoom)
 	})
@@ -82,4 +87,17 @@ func (s *FileTestSuite) TestMoveToSamePathOnAnotherAccount() {
 		s.client.EXPECT().Delete(mock.Anything, "a").Return(nil).Once()
 		s.Require().NoError(s.newFile("/a").MoveToFile(target))
 	})
+}
+
+func (s *FileFakeDriveTestSuite) TestUnsavedNewFileOntoItself() {
+	source := s.file(newTestFS(s.T(), s.drive), "/dir/new.txt")
+	_, err := source.Write([]byte("new"))
+	s.Require().NoError(err)
+	_, err = source.Seek(0, io.SeekStart)
+	s.Require().NoError(err)
+	s.Require().NoError(source.MoveToFile(s.file(newTestFS(s.T(), s.drive), "/dir/new.txt")))
+
+	got, err := io.ReadAll(s.file(newTestFS(s.T(), s.drive), "/dir/new.txt"))
+	s.Require().NoError(err)
+	s.Equal("new", string(got))
 }

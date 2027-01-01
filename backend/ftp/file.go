@@ -206,7 +206,7 @@ func (f *File) MoveToFile(t vfs.File) error {
 				return utils.WrapMoveToFileError(fmt.Errorf("failed to create directory: %w", err))
 			}
 		}
-		return dc.Rename(f.Path(), t.Path())
+		return f.renameError(dc.Rename(f.Path(), t.Path()))
 	}
 
 	// otherwise do copy-delete
@@ -214,6 +214,18 @@ func (f *File) MoveToFile(t vfs.File) error {
 		return utils.WrapMoveToFileError(err)
 	}
 	return f.Delete()
+}
+
+// renameError makes the error of a failed rename match os.ErrNotExist when f does not exist. The server's reply alone
+// does not tell, because it is the same for a file that can't be renamed for another reason.
+func (f *File) renameError(err error) error {
+	if err == nil || !strings.HasPrefix(err.Error(), strconv.Itoa(_ftp.StatusFileUnavailable)) {
+		return err
+	}
+	if exists, existsErr := f.Exists(); existsErr != nil || exists {
+		return err
+	}
+	return fmt.Errorf("%w: %w", os.ErrNotExist, err)
 }
 
 // MoveToLocation works by creating a new file on the target location then calling MoveToFile() on it.

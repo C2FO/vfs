@@ -3,6 +3,7 @@ package onedrive
 import (
 	"errors"
 	"io"
+	iofs "io/fs"
 	"testing"
 	"time"
 
@@ -78,7 +79,9 @@ func (s *SameFileTestSuite) TestMoveOntoItself() {
 	}
 
 	s.Run("missing file", func() {
-		s.Require().ErrorIs(s.file(s.fs, "/dir/none.txt").MoveToFile(s.file(s.fs, "/dir/none.txt")), ErrNotFound)
+		err := s.file(s.fs, "/dir/none.txt").MoveToFile(s.file(s.fs, "/dir/none.txt"))
+		s.Require().ErrorIs(err, ErrNotFound)
+		s.Require().ErrorIs(err, iofs.ErrNotExist)
 	})
 	s.Run("folder", func() {
 		s.Require().ErrorIs(s.file(s.fs, "/dir").MoveToFile(s.file(s.fs, "/dir")), ErrNotFound)
@@ -107,7 +110,9 @@ func (s *FileTestSuite) TestMoveToSamePathOnAnotherDrive() {
 	s.Require().NoError(err)
 	s.client.EXPECT().GetItem(mock.Anything, "dir/file.txt").Return(&DriveItem{ID: "1", LastModified: now}, nil)
 
-	s.Run("failed lookup", func() {
+	s.Run("failed lookup discards the target's write", func() {
+		_, err := target.Write([]byte("draft"))
+		s.Require().NoError(err)
 		otherClient.EXPECT().GetItem(mock.Anything, "dir/file.txt").Return(nil, errLookup).Once()
 		s.Require().ErrorIs(s.file.MoveToFile(target), errLookup)
 	})
@@ -118,4 +123,28 @@ func (s *FileTestSuite) TestMoveToSamePathOnAnotherDrive() {
 		s.client.EXPECT().Delete(mock.Anything, "dir/file.txt").Return(nil).Once()
 		s.Require().NoError(s.file.MoveToFile(target))
 	})
+}
+
+func (s *SameFileTestSuite) TestUnsavedNewFileOntoItself() {
+	source := s.file(s.fs, "/dir/new.txt")
+	_, err := source.Write([]byte("new"))
+	s.Require().NoError(err)
+	_, err = source.Seek(0, io.SeekStart)
+	s.Require().NoError(err)
+	s.Require().NoError(source.MoveToFile(s.file(newFakeGraphFS(s.T(), s.graph), "/dir/new.txt")))
+
+	got, err := io.ReadAll(s.file(s.fs, "/dir/new.txt"))
+	s.Require().NoError(err)
+	s.Equal("new", string(got))
+}
+
+func (s *FileTestSuite) TestMoveChangesLetterCaseAcrossFileSystems() {
+	item := &DriveItem{ID: "1", LastModified: time.Now()}
+	otherClient := mocks.NewClient(s.T())
+	target, err := NewFileSystem(WithClient(otherClient), WithTempDir(s.tempDir)).NewFile("", "/dir/FILE.txt")
+	s.Require().NoError(err)
+	s.client.EXPECT().GetItem(mock.Anything, "dir/file.txt").Return(item, nil)
+	otherClient.EXPECT().GetItem(mock.Anything, "dir/FILE.txt").Return(item, nil)
+	s.client.EXPECT().Move(mock.Anything, "dir/file.txt", "dir", "FILE.txt").Return(item, nil).Once()
+	s.Require().NoError(s.file.MoveToFile(target))
 }

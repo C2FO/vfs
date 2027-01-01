@@ -705,27 +705,45 @@ func (f *File) nativeCopy(tf *File) error {
 // keepIfSame completes a copy or move of f onto target, and returns true, when both name the same file. The file is left
 // as it is, a write that target has not uploaded is discarded, and both handles are closed.
 func (f *File) keepIfSame(target *File) (bool, error) {
+	// Across file systems the uploaded files are compared, so a write that f has not uploaded must be saved first.
+	if strings.EqualFold(f.path, target.path) && f.location.fileSystem != target.location.fileSystem {
+		if err := f.Close(); err != nil {
+			return false, errors.Join(err, target.discard())
+		}
+	}
+
 	same, err := f.isSameFile(target)
 	if err != nil {
-		return false, errors.Join(err, target.Close(), f.Close())
+		return false, errors.Join(err, f.closeBoth(target))
 	}
 	if !same {
 		return false, nil
 	}
 
-	if target != f {
-		target.writeCalled = false // Close uploads only what was written
-	}
-	if err := errors.Join(target.Close(), f.Close()); err != nil {
+	if err := f.closeBoth(target); err != nil {
 		return true, err
 	}
-
 	client, err := f.location.fileSystem.Client()
 	if err != nil {
 		return true, err
 	}
 	_, err = f.requireFile(client)
 	return true, err
+}
+
+// closeBoth discards any write that target has not uploaded, then closes f.
+func (f *File) closeBoth(target *File) error {
+	var targetErr error
+	if target != f {
+		targetErr = target.discard()
+	}
+	return errors.Join(targetErr, f.Close())
+}
+
+// discard closes f without uploading what was written to it.
+func (f *File) discard() error {
+	f.writeCalled = false // Close uploads only what was written
+	return f.Close()
 }
 
 // isSameFile reports whether both handles name the same Dropbox file. Dropbox paths are case-insensitive. Two file
@@ -810,37 +828,38 @@ func (f *File) MoveToFile(targetFile vfs.File) error {
 
 // MoveToLocation moves the file to the target location.
 func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
-	// A native copy also accepts a folder, which Delete then refuses, so check the source before copying anything.
-	if l, ok := location.(*Location); ok && l != nil && l.fileSystem == f.location.fileSystem {
-		if f.cursorPos != 0 {
-			return nil, utils.WrapMoveToLocationError(vfs.ErrCopyToNotPossible)
-		}
-		client, err := f.location.fileSystem.Client()
-		if err != nil {
-			return nil, utils.WrapMoveToLocationError(err)
-		}
-		if _, err := f.requireFile(client); err != nil {
-			return nil, utils.WrapMoveToLocationError(err)
-		}
+	if f.cursorPos != 0 {
+		return nil, utils.WrapMoveToLocationError(vfs.ErrCopyToNotPossible)
 	}
 
-	// The file may already be where it was asked to go, and deleting the source would then delete the result.
-	if l, ok := location.(*Location); ok && l != nil {
-		target, err := l.NewFile(f.Name())
-		if err != nil {
-			return nil, utils.WrapMoveToLocationError(err)
-		}
-		kept, err := f.keepIfSame(target.(*File))
+	newFile, err := location.NewFile(f.Name())
+	if err != nil {
+		return nil, utils.WrapMoveToLocationError(err)
+	}
+
+	if target, ok := newFile.(*File); ok {
+		// The file may already be where it was asked to go, and deleting the source would then delete the result.
+		kept, err := f.keepIfSame(target)
 		if err != nil {
 			return nil, utils.WrapMoveToLocationError(err)
 		}
 		if kept {
-			return target, nil
+			return newFile, nil
+		}
+
+		// A native copy also accepts a folder, which Delete then refuses, so check the source before copying anything.
+		if target.location.fileSystem == f.location.fileSystem {
+			client, err := f.location.fileSystem.Client()
+			if err != nil {
+				return nil, utils.WrapMoveToLocationError(err)
+			}
+			if _, err := f.requireFile(client); err != nil {
+				return nil, utils.WrapMoveToLocationError(err)
+			}
 		}
 	}
 
-	newFile, err := f.CopyToLocation(location)
-	if err != nil {
+	if err := f.CopyToFile(newFile); err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
 	}
 

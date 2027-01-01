@@ -2,6 +2,7 @@ package samefile_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 	"github.com/c2fo/vfs/v7/backend/mem"
+	"github.com/c2fo/vfs/v7/options"
 )
 
 type KeepTestSuite struct {
@@ -63,14 +65,14 @@ func (s *KeepTestSuite) TestMissingFile() {
 // stagedFile commits a write on Close unless it is aborted, like the object store backends.
 type stagedFile struct {
 	vfs.File
-	abortErr, closeErr error
+	abortErr, closeErr, cleanupErr error
 }
 
 func (f *stagedFile) AbortWrite(err error) { f.abortErr = err }
 
 func (f *stagedFile) Close() error {
 	if f.abortErr != nil {
-		return f.abortErr
+		return fmt.Errorf("close error: %w", errors.Join(f.abortErr, f.cleanupErr))
 	}
 	return errors.Join(f.closeErr, f.File.Close())
 }
@@ -80,6 +82,14 @@ func (s *KeepTestSuite) TestDiscardsTargetWrite() {
 	target := &stagedFile{File: s.file()}
 	s.Require().NoError(samefile.Keep(s.file(), target))
 	s.Require().Error(target.abortErr, "the write should be aborted")
+}
+
+func (s *KeepTestSuite) TestDiscardKeepsCleanupError() {
+	s.create()
+	errCleanup := errors.New("cleanup failed")
+	err := samefile.Keep(s.file(), &stagedFile{File: s.file(), cleanupErr: errCleanup})
+	s.Require().ErrorIs(err, errCleanup)
+	s.NotContains(err.Error(), "discarded")
 }
 
 func (s *KeepTestSuite) TestOneHandle() {
@@ -95,47 +105,117 @@ func (s *KeepTestSuite) TestCloseError() {
 	s.Require().ErrorIs(samefile.Keep(&stagedFile{File: s.file(), closeErr: errClose}, s.file()), errClose)
 }
 
-func (s *KeepTestSuite) TestKeepIfSame() {
-	errMissing, errLookup, errClose := errors.New("missing"), errors.New("lookup failed"), errors.New("close failed")
-	lookup := func(id int, err error) func() (int, error) {
-		return func() (int, error) { return id, err }
+// trackedFile records what Move does to the source.
+type trackedFile struct {
+	stagedFile
+	copied, deleted bool
+}
+
+func (f *trackedFile) CopyToFile(vfs.File) error {
+	f.copied = true
+	return nil
+}
+
+func (f *trackedFile) Delete(...options.DeleteOption) error {
+	f.deleted = true
+	return nil
+}
+
+func (s *KeepTestSuite) TestMove() {
+	errMissing, errLookup := errors.New("missing"), errors.New("lookup failed")
+	// lookup returns each id in turn, then repeats the last one. A negative id is a missing object and 0 a failed lookup.
+	lookup := func(ids ...int) func() (int, error) {
+		return func() (int, error) {
+			s.Require().NotEmpty(ids, "no lookup should be needed")
+			id := ids[0]
+			if len(ids) > 1 {
+				ids = ids[1:]
+			}
+			switch {
+			case id < 0:
+				return 0, errMissing
+			case id == 0:
+				return 0, errLookup
+			}
+			return id, nil
+		}
 	}
 	tests := []struct {
-		name           string
-		sameServer     bool
-		source, target func() (int, error)
-		expected       bool
-		expectedErr    error
+		name            string
+		server          samefile.Server
+		source, target  func() (int, error)
+		copied, deleted bool
+		expectedErr     string
 	}{
-		{name: "same server needs no lookup", sameServer: true, expected: true},
-		{name: "one object", source: lookup(1, nil), target: lookup(1, nil), expected: true},
-		{name: "two objects", source: lookup(1, nil), target: lookup(2, nil)},
-		{name: "unavailable source", source: lookup(0, errMissing), target: lookup(0, nil)},
-		{name: "unavailable target needs no source lookup", target: lookup(0, errMissing)},
-		{name: "failed lookup", source: lookup(0, errLookup), target: lookup(0, nil), expectedErr: errLookup},
+		{name: "same server", server: samefile.Same, source: lookup(), target: lookup()},
+		{name: "different servers", server: samefile.Different, source: lookup(), target: lookup(), copied: true, deleted: true},
+		{name: "one object", source: lookup(1), target: lookup(1)},
+		{name: "two objects", source: lookup(1), target: lookup(2), copied: true, deleted: true},
+		{name: "missing source", source: lookup(-1), target: lookup(), copied: true, deleted: true},
+		{name: "unavailable target", source: lookup(1), target: lookup(-1), copied: true, deleted: true},
+		{name: "unavailable target that is the source", source: lookup(1, 2), target: lookup(-1), copied: true},
+		{name: "failed lookup after copying", source: lookup(1, 0), target: lookup(2), copied: true, expectedErr: "lookup failed"},
+		{name: "failed source lookup", source: lookup(0), target: lookup(), expectedErr: "lookup failed"},
+		{name: "failed target lookup", source: lookup(1), target: lookup(0), expectedErr: "lookup failed"},
+		{name: "equal but not identifying", source: lookup(99), target: lookup(99), expectedErr: "cannot tell"},
 	}
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			s.create()
-			source := &stagedFile{File: s.file()}
-			if tt.expectedErr != nil {
-				source.closeErr = errClose
-			}
-			kept, err := samefile.KeepIfSame(source, s.file(), samefile.Check[int]{
-				SameServer:  func() bool { return tt.sameServer },
+			source := &trackedFile{stagedFile: stagedFile{File: s.file()}}
+			target := &stagedFile{File: s.file()}
+			done, err := samefile.Move(source, target, &samefile.Check[int]{
+				Server:      func() samefile.Server { return tt.server },
 				Source:      tt.source,
 				Target:      tt.target,
 				Unavailable: func(err error) bool { return errors.Is(err, errMissing) },
+				Identifies:  func(id int) bool { return id != 99 },
 			})
-			s.Equal(tt.expected, kept)
-			if tt.expectedErr == nil {
-				s.Require().NoError(err)
+			s.Equal(tt.copied, source.copied, "copied")
+			s.Equal(tt.deleted, source.deleted, "deleted")
+			if !tt.copied {
+				s.Require().Error(target.abortErr, "the target's own write should be discarded")
+			}
+			if tt.expectedErr != "" {
+				s.Require().ErrorContains(err, tt.expectedErr)
+				s.Equal(tt.copied, done)
 				return
 			}
-			s.Require().ErrorIs(err, tt.expectedErr)
-			s.Require().ErrorIs(err, errClose, "both handles should be closed and their errors kept")
+			s.Require().NoError(err)
+			s.True(done)
 		})
 	}
+
+	s.Run("source that can't be committed", func() {
+		errClose := errors.New("close failed")
+		source := &trackedFile{stagedFile: stagedFile{File: s.file(), closeErr: errClose}}
+		_, err := samefile.Move(source, s.file(), &samefile.Check[int]{Server: func() samefile.Server { return samefile.Unknown }})
+		s.Require().ErrorIs(err, errClose)
+		s.False(source.copied)
+	})
+	s.Run("cursor not at start", func() {
+		s.create()
+		source := &trackedFile{stagedFile: stagedFile{File: s.file()}}
+		_, err := source.Seek(3, io.SeekStart)
+		s.Require().NoError(err)
+		_, err = samefile.Move(source, s.file(), &samefile.Check[int]{Server: func() samefile.Server { return samefile.Unknown }})
+		s.Require().ErrorIs(err, vfs.ErrCopyToNotPossible)
+		s.False(source.copied)
+	})
+	s.Run("other names", func() {
+		source := &trackedFile{stagedFile: stagedFile{File: s.file()}}
+		done, err := samefile.Move[int](source, s.file(), nil)
+		s.Require().NoError(err)
+		s.True(done && source.copied && source.deleted)
+	})
+}
+
+func (s *KeepTestSuite) TestSameClient() {
+	a, b := new(int), new(int)
+	s.True(samefile.SameClient(a, a))
+	s.False(samefile.SameClient(a, b))
+	s.False(samefile.SameClient(nil, nil))
+	s.False(samefile.SameClient([]int{1}, []int{1}), "a client that can't be compared")
 }
 
 func TestKeep(t *testing.T) {

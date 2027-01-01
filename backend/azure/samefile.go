@@ -8,8 +8,11 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 
+	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 )
+
+var errNoProperties = errors.New("the client returned no properties")
 
 // blobID identifies the current version of a blob.
 type blobID struct {
@@ -17,19 +20,18 @@ type blobID struct {
 	size, modified int64
 }
 
-// keepIfSame completes a move of f onto target, and returns true, when both name the same blob.
-func (f *File) keepIfSame(target *File) (bool, error) {
-	if f.Path() != target.Path() || f.location.Authority().String() != target.location.Authority().String() {
-		return false, nil
+// move copies f to target and deletes f, unless both name the same blob. It returns true once target holds the contents.
+func (f *File) move(target vfs.File) (bool, error) {
+	t, ok := target.(*File)
+	if !ok || f.Path() != t.Path() || f.location.Authority().String() != t.location.Authority().String() {
+		return samefile.Move[blobID](f, target, nil)
 	}
-	return samefile.KeepIfSame(f, target, samefile.Check[blobID]{
-		SameServer: func() bool {
-			return f.location.fileSystem == target.location.fileSystem ||
-				sameServer(f.location.fileSystem, target.location.fileSystem)
-		},
+	return samefile.Move(f, target, &samefile.Check[blobID]{
+		Server:      func() samefile.Server { return compareServers(f.location.fileSystem, t.location.fileSystem) },
 		Source:      f.blobID,
-		Target:      target.blobID,
+		Target:      t.blobID,
 		Unavailable: isUnavailable,
+		Identifies:  func(id blobID) bool { return id.etag != "" },
 	})
 }
 
@@ -41,6 +43,9 @@ func (f *File) blobID() (blobID, error) {
 	props, err := client.Properties(f.location.Authority().String(), f.Path())
 	if err != nil {
 		return blobID{}, err
+	}
+	if props == nil {
+		return blobID{}, errNoProperties
 	}
 	id := blobID{etag: props.ETag}
 	if props.Size != nil {
@@ -68,23 +73,50 @@ func isUnavailable(err error) bool {
 	return false
 }
 
-// sameServer reports whether both file systems are known to use the same service URL, where a container name is unique.
-func sameServer(a, b *FileSystem) bool {
-	serverA, okA := a.server()
-	serverB, okB := b.server()
-	return okA && okB && serverA == serverB
+// compareServers compares the accounts two file systems reach. A container name is unique within one.
+func compareServers(a, b *FileSystem) samefile.Server {
+	if a == b {
+		return samefile.Same
+	}
+	clientA, errA := a.Client()
+	clientB, errB := b.Client()
+	if errA != nil || errB != nil {
+		return samefile.Unknown
+	}
+	if samefile.SameClient(clientA, clientB) {
+		return samefile.Same
+	}
+	serverA, serverB := serviceURL(clientA), serviceURL(clientB)
+	switch {
+	case serverA == "" || serverB == "":
+		return samefile.Unknown
+	case serverA == serverB:
+		return samefile.Same
+	}
+	accountA, accountB := publicAccount(serverA), publicAccount(serverB)
+	if accountA != "" && accountB != "" && accountA != accountB {
+		return samefile.Different
+	}
+	// two other URLs, such as custom domains, may be two names for one account
+	return samefile.Unknown
 }
 
-// server returns the service URL the client uses. It returns false when a custom client doesn't reveal it.
-func (fs *FileSystem) server() (string, bool) {
-	client, err := fs.Client()
-	if err != nil {
-		return "", false
-	}
+// serviceURL returns the service URL a client uses, or "" when the client doesn't reveal it.
+func serviceURL(client Client) string {
 	c, ok := client.(*DefaultClient)
 	if !ok || c.serviceURL == nil {
-		return "", false
+		return ""
 	}
 	u := c.serviceURL
-	return strings.ToLower(u.Scheme+"://"+u.Host) + strings.TrimRight(u.Path, "/"), true
+	return strings.ToLower(u.Scheme+"://"+u.Host) + strings.TrimRight(u.Path, "/")
+}
+
+// publicAccount returns the account named by a public Azure service URL, or "" for any other URL.
+func publicAccount(service string) string {
+	_, host, _ := strings.Cut(service, "://")
+	account, ok := strings.CutSuffix(host, ".blob.core.windows.net")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSuffix(account, "-secondary")
 }

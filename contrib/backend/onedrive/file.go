@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	iofs "io/fs"
 	"os"
 	"path"
 	"strings"
@@ -304,9 +305,6 @@ func (f *File) MoveToFile(targetFile vfs.File) error {
 	}
 
 	if tf, ok := targetFile.(*File); ok {
-		if f.location.fileSystem == tf.location.fileSystem && f.path != tf.path && strings.EqualFold(f.path, tf.path) {
-			return utils.WrapMoveToFileError(f.changeCase(tf))
-		}
 		if kept, err := f.keepIfSame(tf); kept || err != nil {
 			return utils.WrapMoveToFileError(err)
 		}
@@ -369,27 +367,34 @@ func (f *File) changeCase(target *File) error {
 }
 
 // keepIfSame completes a move of f onto target, and returns true, when both name the same file. The file is left as it is,
-// a write that target has not uploaded is discarded, and both handles are closed.
+// apart from taking on target's letter case, a write that target has not uploaded is discarded, and both handles are closed.
 func (f *File) keepIfSame(target *File) (bool, error) {
+	// Across file systems the uploaded files are compared, so a write that f has not uploaded must be saved first.
+	if strings.EqualFold(f.path, target.path) && f.location.fileSystem != target.location.fileSystem {
+		if err := f.Close(); err != nil {
+			return false, errors.Join(err, target.reset())
+		}
+	}
+
 	same, err := f.isSameFile(target)
 	if err != nil {
-		return false, errors.Join(err, target.Close(), f.Close())
+		return false, errors.Join(err, f.closeBoth(target))
 	}
 	if !same {
 		return false, nil
+	}
+	if f.path != target.path {
+		return true, f.changeCase(target)
 	}
 
 	if err := f.closeBoth(target); err != nil {
 		return true, err
 	}
 	item, err := f.getItem()
-	if err != nil {
-		return true, err
+	if errors.Is(err, ErrNotFound) || err == nil && item.IsFolder {
+		return true, fmt.Errorf("%w: %w", iofs.ErrNotExist, ErrNotFound)
 	}
-	if item.IsFolder {
-		return true, ErrNotFound
-	}
-	return true, nil
+	return true, err
 }
 
 // closeBoth discards any write that target has not uploaded, then closes f.

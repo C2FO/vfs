@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	iofs "io/fs"
 	"os"
 	"path"
 	"strings"
@@ -333,9 +334,16 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 // keepIfSame completes a move of f onto target, and returns true, when both name the same file. The file is left as it is,
 // a write that target has not uploaded is discarded, and both handles are closed.
 func (f *File) keepIfSame(target *File) (bool, error) {
+	// Across file systems the uploaded files are compared, so a write that f has not uploaded must be saved first.
+	if f.path == target.path && !f.sameDrive(target) {
+		if err := f.Close(); err != nil {
+			return false, errors.Join(err, target.reset())
+		}
+	}
+
 	same, err := f.isSameFile(target)
 	if err != nil {
-		return false, errors.Join(err, target.Close(), f.Close())
+		return false, errors.Join(err, f.closeBoth(target))
 	}
 	if !same {
 		return false, nil
@@ -345,13 +353,10 @@ func (f *File) keepIfSame(target *File) (bool, error) {
 		return true, err
 	}
 	item, err := f.getItem()
-	if err != nil {
-		return true, err
+	if errors.Is(err, ErrNotFound) || err == nil && item.IsFolder {
+		return true, fmt.Errorf("%w: %w", iofs.ErrNotExist, ErrNotFound)
 	}
-	if item.IsFolder {
-		return true, ErrNotFound
-	}
-	return true, nil
+	return true, err
 }
 
 // closeBoth discards any write that target has not uploaded, then closes f.
@@ -369,7 +374,7 @@ func (f *File) isSameFile(target *File) (bool, error) {
 	if f.path != target.path {
 		return false, nil
 	}
-	if f.location.fileSystem == target.location.fileSystem && f.location.authority.String() == target.location.authority.String() {
+	if f.sameDrive(target) {
 		return true, nil
 	}
 
@@ -386,6 +391,11 @@ func (f *File) isSameFile(target *File) (bool, error) {
 	}
 	return found[0].ID != "" && found[0].ID == found[1].ID && found[0].Size == found[1].Size &&
 		found[0].ModTime.Equal(found[1].ModTime), nil
+}
+
+// sameDrive reports whether both handles use one FileSystem and drive.
+func (f *File) sameDrive(other *File) bool {
+	return f.location.fileSystem == other.location.fileSystem && f.location.authority.String() == other.location.authority.String()
 }
 
 // nativeTarget returns the target as a *File when a server-side copy or move is possible: same

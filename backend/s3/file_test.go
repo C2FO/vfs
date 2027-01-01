@@ -442,7 +442,7 @@ func (ts *fileTestSuite) TestCopyToLocation() {
 
 	l := &Location{
 		fileSystem: &FileSystem{
-			client:  mocks.NewClient(ts.T()),
+			client:  s3Mock1,
 			options: defaultOptions,
 		},
 		authority: auth,
@@ -507,15 +507,13 @@ func (ts *fileTestSuite) TestTouch() {
 func (ts *fileTestSuite) TestMoveToLocation() {
 	// Copy portion tested through CopyToLocation, just need to test whether Delete happens
 	// in addition to CopyToLocation
-	s3Mock1 := mocks.NewClient(ts.T())
-
 	auth, err := authority.NewAuthority("newBucket")
 	ts.Require().NoError(err, "Shouldn't fail creating new authority")
 
 	f := &File{
 		location: &Location{
 			fileSystem: &FileSystem{
-				client:  s3Mock1,
+				client:  s3cliMock,
 				options: defaultOptions,
 			},
 			authority: auth,
@@ -542,11 +540,11 @@ func (ts *fileTestSuite) TestMoveToLocation() {
 	// test non-scheme MoveToLocation
 	auth2, err := authority.NewAuthority("bucket")
 	ts.Require().NoError(err, "Shouldn't fail creating new authority")
+	s3cliMock2 := mocks.NewClient(ts.T())
 	mockLocation := new(vfsmocks.Location)
 	mockLocation.EXPECT().NewFile(mock.Anything).
-		Return(&File{location: &Location{fileSystem: &FileSystem{client: s3Mock1}, authority: auth2}, key: "/new/hello.txt"}, nil)
+		Return(&File{location: &Location{fileSystem: &FileSystem{client: s3cliMock2}, authority: auth2}, key: "/new/hello.txt"}, nil)
 
-	s3cliMock2 := mocks.NewClient(ts.T())
 	s3cliMock2.EXPECT().CopyObject(matchContext, mock.IsType((*s3.CopyObjectInput)(nil))).Return(&s3.CopyObjectOutput{}, nil)
 
 	fs = FileSystem{client: s3cliMock2}

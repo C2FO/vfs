@@ -6,7 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- Moving a file onto itself no longer deletes it when the file had been read first, or when the target is opened through another `FileSystem` for the same drive. The move succeeds and leaves the file as it is. A move that only changes the letter case of the path no longer falls back to copying and deleting, which could also delete the file. ([#454](https://github.com/C2FO/vfs/issues/454)).
+- Moving a file onto itself no longer deletes it when the file had been read first, when it had not been uploaded yet, or when the target is opened through another `FileSystem` for the same drive. The move succeeds and leaves the file as it is. A move that only changes the letter case of the path no longer falls back to copying and deleting, which could also delete the file ([#454](https://github.com/C2FO/vfs/issues/454)).
+- Moving a missing file onto itself returns an error that matches `fs.ErrNotExist` ([#454](https://github.com/C2FO/vfs/issues/454)).
 
 ## [[contrib/backend/onedrive/v0.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fonedrive%2Fv0.3.1)] - 2027-01-01
 ### Documentation

@@ -277,6 +277,13 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 		}
 	}()
 
+	// Copying from elsewhere would lose the start of the file. A handle that has only been written to is reopened at 0.
+	if f.readCalled || f.seekCalled {
+		if err := f.checkCursor(); err != nil {
+			return utils.WrapCopyToFileError(err)
+		}
+	}
+
 	fileBufferSize := max(f.location.fileSystem.options.FileBufferSize, 0)
 
 	if err := utils.TouchCopyBuffered(file, f, fileBufferSize); err != nil {

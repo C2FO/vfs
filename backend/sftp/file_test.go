@@ -735,6 +735,31 @@ func (ts *fileTestSuite) TestOntoItselfAfterWrite() {
 	})
 }
 
+// TestPartlyReadSource copies and moves between two logins, where the source can't just be renamed.
+func (ts *fileTestSuite) TestPartlyReadSource() {
+	operations := map[string]func(source, target vfs.File) error{
+		"copy": func(source, target vfs.File) error { return source.CopyToFile(target) },
+		"move": func(source, target vfs.File) error { return source.MoveToFile(target) },
+	}
+	for name, operation := range operations {
+		ts.Run(name, func() {
+			handle := mocks.NewReadWriteSeekCloser(ts.T())
+			handle.EXPECT().Read(mock.Anything).Return(4, nil).Once()
+			handle.EXPECT().Seek(int64(0), io.SeekCurrent).Return(4, nil).Once()
+			handle.EXPECT().Close().Return(nil).Once()
+			source := ts.newMockFile(mocks.NewClient(ts.T()), "user@host1.com:22", "/some/path.txt")
+			source.opener = func(Client, string, int) (ReadWriteSeekCloser, error) { return handle, nil }
+			_, err := source.Read(make([]byte, 4))
+			ts.Require().NoError(err)
+
+			// the mocks fail the test if the target is opened or the source removed
+			target := ts.newMockFile(mocks.NewClient(ts.T()), "user@host1.com:22", "/some/path.txt")
+			target.location.fileSystem.options.Username = "other"
+			ts.Require().ErrorIs(operation(source, target), vfs.ErrCopyToNotPossible)
+		})
+	}
+}
+
 func (ts *fileTestSuite) TestIsSameFile() {
 	source := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
 	tests := []struct {

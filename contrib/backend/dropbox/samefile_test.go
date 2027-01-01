@@ -117,8 +117,52 @@ func (s *FakeServerTestSuite) TestFailedLookupKeepsTheFile() {
 	source := s.file(s.client, "/base/a.txt")
 	target := s.file(failingMetadata{s.client}, "/base/a.txt")
 
+	_, err := target.Write([]byte("draft"))
+	s.Require().NoError(err)
 	s.Require().ErrorIs(source.MoveToFile(target), errUpload)
-	_, err := source.MoveToLocation(target.Location())
+	_, err = source.MoveToLocation(target.Location())
 	s.Require().ErrorIs(err, errUpload)
 	s.requireContent("/base/a.txt", "content")
+}
+
+// wrappedLocation hides the backend's own type, as a caller's decorator would.
+type wrappedLocation struct{ vfs.Location }
+
+func (s *FakeServerTestSuite) TestMoveToOwnLocation() {
+	s.upload("/base/a.txt", "content")
+
+	s.Run("wrapped location", func() {
+		source := s.file(s.client, "/base/a.txt")
+		_, err := source.MoveToLocation(wrappedLocation{source.Location()})
+		s.Require().NoError(err)
+	})
+	s.Run("partly read, through another file system", func() {
+		source := s.file(s.client, "/base/a.txt")
+		_, err := io.ReadFull(source, make([]byte, 3))
+		s.Require().NoError(err)
+		_, err = source.MoveToLocation(s.file(s.client, "/base/a.txt").Location())
+		s.Require().ErrorIs(err, vfs.ErrCopyToNotPossible)
+	})
+
+	s.requireContent("/base/a.txt", "content")
+}
+
+// TestUnsavedNewFileOntoItself moves a file that exists only in its handle until the move saves it.
+func (s *FakeServerTestSuite) TestUnsavedNewFileOntoItself() {
+	unsaved := func(client Client) *File {
+		source := s.file(client, "/base/new.txt")
+		_, err := source.Write([]byte("new"))
+		s.Require().NoError(err)
+		_, err = source.Seek(0, io.SeekStart)
+		s.Require().NoError(err)
+		return source
+	}
+	target := func() *File { return s.file(s.client, "/base/new.txt") }
+
+	s.Require().ErrorIs(unsaved(failingUploads{s.client}).MoveToFile(target()), errUpload)
+	s.Require().NoError(unsaved(s.client).MoveToFile(target()))
+	s.requireContent("/base/new.txt", "new")
+	_, err := unsaved(s.client).MoveToLocation(target().Location())
+	s.Require().NoError(err)
+	s.requireContent("/base/new.txt", "new")
 }

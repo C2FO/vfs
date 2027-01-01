@@ -12,6 +12,9 @@ import (
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
+
+	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 )
 
 const (
@@ -30,13 +33,14 @@ func TestSameFile(t *testing.T) {
 // server returns a fake server holding one object. The generation and creation time are fixed, so that objects on two
 // servers differ only in what a test changes.
 func (s *sameFileTestSuite) server(content string, generation int64) *fakestorage.Server {
-	server := fakestorage.NewServer(Objects{{
+	server, err := fakestorage.NewServerWithOptions(fakestorage.Options{NoListener: true, InitialObjects: Objects{{
 		ObjectAttrs: fakestorage.ObjectAttrs{
 			BucketName: sameBucket, Name: sameObject, Generation: generation, Created: time.Unix(1700000000, 0),
 		},
 		Content: []byte(content),
-	}})
-	s.T().Cleanup(server.Stop)
+	}}})
+	s.Require().NoError(err)
+	// Stop is not called: the server has no listener to close, and a canceled upload may still be using its transport.
 	return server
 }
 
@@ -110,44 +114,89 @@ func (s *sameFileTestSuite) TestFailedLookupClosesBothHandles() {
 	_, err = sourceFile.Seek(0, io.SeekStart)
 	s.Require().NoError(err)
 	targetFile := s.file(s.clientWithoutReads(target, http.StatusBadRequest))
-	targetFile.seekCalled = true
+	_, err = targetFile.Write([]byte("draft"))
+	s.Require().NoError(err)
 
 	err = sourceFile.MoveToFile(targetFile)
 	var apiErr *googleapi.Error
 	s.Require().ErrorAs(err, &apiErr)
 	s.Equal(http.StatusBadRequest, apiErr.Code)
 	s.False(sourceFile.seekCalled, "the source should be closed")
-	s.False(targetFile.seekCalled, "the target should be closed")
-	s.True(objectExists(s.T().Context(), source.Client().Bucket(sameBucket), sameObject))
+	s.Equal("new", string(mustReadObject(s.T().Context(), source.Client().Bucket(sameBucket), sameObject)))
+	s.Equal("old", string(mustReadObject(s.T().Context(), target.Client().Bucket(sameBucket), sameObject)),
+		"the target's own write should be discarded")
 }
 
-func (s *sameFileTestSuite) TestSameServer() {
+// wrappedLocation hides the backend's own type, as a caller's decorator would.
+type wrappedLocation struct{ vfs.Location }
+
+func (s *sameFileTestSuite) TestOneObjectThroughOtherHandles() {
+	tests := map[string]func(server *fakestorage.Server) error{
+		"target that may not be read": func(server *fakestorage.Server) error {
+			return s.file(server.Client()).MoveToFile(s.file(s.clientWithoutReads(server, http.StatusForbidden)))
+		},
+		"wrapped location": func(server *fakestorage.Server) error {
+			f := s.file(server.Client())
+			_, err := f.MoveToLocation(wrappedLocation{f.Location()})
+			return err
+		},
+		"source that was not committed": func(server *fakestorage.Server) error {
+			s.Require().NoError(server.Client().Bucket(sameBucket).Object(sameObject).Delete(s.T().Context()))
+			f := s.file(server.Client())
+			_, err := f.Write([]byte("content"))
+			s.Require().NoError(err)
+			_, err = f.Seek(0, io.SeekStart)
+			s.Require().NoError(err)
+			return f.MoveToFile(s.file(s.clientWithoutReads(server, http.StatusForbidden)))
+		},
+	}
+	for name, move := range tests {
+		s.Run(name, func() {
+			server := s.server("content", 1)
+			s.Require().NoError(move(server))
+			s.Equal("content", string(mustReadObject(s.T().Context(), server.Client().Bucket(sameBucket), sameObject)))
+		})
+	}
+}
+
+func (s *sameFileTestSuite) TestMissingFile() {
+	server := s.server("content", 1)
+	s.Require().NoError(server.Client().Bucket(sameBucket).Object(sameObject).Delete(s.T().Context()))
+	f := s.file(server.Client())
+	err := f.MoveToFile(f)
+	s.Require().ErrorIs(err, vfs.ErrNotExist)
+	s.Require().ErrorIs(err, storage.ErrObjectNotExist)
+}
+
+func (s *sameFileTestSuite) TestCompareServers() {
 	tests := []struct {
 		name     string
 		a, b     Options
-		expected bool
+		expected samefile.Server
 	}{
-		{name: "default endpoint", a: Options{CredentialFile: "a.json"}, b: Options{APIKey: "key"}, expected: true},
-		{name: "one endpoint", a: Options{Endpoint: "http://localhost"}, b: Options{Endpoint: "http://localhost"}, expected: true},
+		{name: "default endpoint", a: Options{CredentialFile: "a.json"}, b: Options{APIKey: "key"}, expected: samefile.Same},
+		{name: "one endpoint", a: Options{Endpoint: "http://localhost"}, b: Options{Endpoint: "http://localhost"}, expected: samefile.Same},
 		{name: "other endpoint", a: Options{}, b: Options{Endpoint: "http://localhost"}},
-		{name: "ignored endpoint", a: Options{}, b: Options{APIKey: "key", Endpoint: "http://localhost"}, expected: true},
+		{name: "ignored endpoint", a: Options{}, b: Options{APIKey: "key", Endpoint: "http://localhost"}, expected: samefile.Same},
 	}
 	for i := range tests {
 		tt := &tests[i]
 		s.Run(tt.name, func() {
-			s.Equal(tt.expected, sameServer(NewFileSystem(WithOptions(tt.a)), NewFileSystem(WithOptions(tt.b))))
+			s.Equal(tt.expected, compareServers(NewFileSystem(WithOptions(tt.a)), NewFileSystem(WithOptions(tt.b))))
 		})
 	}
 
 	s.Run("supplied client", func() {
-		supplied := NewFileSystem(WithClient(s.server("content", 1).Client()))
-		s.False(sameServer(supplied, supplied), "a supplied client doesn't reveal its endpoint")
+		client := s.server("content", 1).Client()
+		supplied := NewFileSystem(WithClient(client))
+		s.Equal(samefile.Same, compareServers(supplied, NewFileSystem(WithClient(client))))
+		s.Equal(samefile.Unknown, compareServers(supplied, NewFileSystem(WithClient(s.server("content", 1).Client()))))
 	})
 	s.Run("client created from options", func() {
 		created := NewFileSystem(WithOptions(Options{Endpoint: "http://localhost"}))
 		s.T().Setenv("STORAGE_EMULATOR_HOST", "localhost:1")
 		_, err := created.Client()
 		s.Require().NoError(err)
-		s.True(sameServer(created, NewFileSystem(WithOptions(Options{Endpoint: "http://localhost"}))))
+		s.Equal(samefile.Same, compareServers(created, NewFileSystem(WithOptions(Options{Endpoint: "http://localhost"}))))
 	})
 }

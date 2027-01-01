@@ -2,11 +2,13 @@ package gs
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/googleapi"
 
+	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 )
 
@@ -18,20 +20,22 @@ type objectID struct {
 	crc32c                     uint32
 }
 
-// keepIfSame completes a move of f onto target, and returns true, when both name the same object.
-func (f *File) keepIfSame(target *File) (bool, error) {
-	if f.key != target.key || f.location.Authority().String() != target.location.Authority().String() {
-		return false, nil
+// move copies f to target and deletes f, unless both name the same object. It returns true once target holds the contents.
+func (f *File) move(target vfs.File) (bool, error) {
+	var check *samefile.Check[objectID]
+	if t, ok := target.(*File); ok && f.key == t.key && f.location.Authority().String() == t.location.Authority().String() {
+		check = &samefile.Check[objectID]{
+			Server:      func() samefile.Server { return compareServers(f.location.fileSystem, t.location.fileSystem) },
+			Source:      f.objectID,
+			Target:      t.objectID,
+			Unavailable: isUnavailable,
+		}
 	}
-	return samefile.KeepIfSame(f, target, samefile.Check[objectID]{
-		SameServer: func() bool {
-			return f.location.fileSystem == target.location.fileSystem ||
-				sameServer(f.location.fileSystem, target.location.fileSystem)
-		},
-		Source:      f.objectID,
-		Target:      target.objectID,
-		Unavailable: isUnavailable,
-	})
+	copied, err := samefile.Move(f, target, check)
+	if errors.Is(err, storage.ErrObjectNotExist) && !errors.Is(err, vfs.ErrNotExist) {
+		err = fmt.Errorf("%w: %w", vfs.ErrNotExist, err)
+	}
+	return copied, err
 }
 
 func (f *File) objectID() (objectID, error) {
@@ -64,11 +68,25 @@ func isUnavailable(err error) bool {
 	return false
 }
 
-// sameServer reports whether both file systems are known to reach the same server, where a bucket name is unique.
-func sameServer(a, b *FileSystem) bool {
+// compareServers compares the servers two file systems reach. A bucket name is unique within one.
+func compareServers(a, b *FileSystem) samefile.Server {
+	if a == b {
+		return samefile.Same
+	}
 	endpointA, okA := a.endpoint()
 	endpointB, okB := b.endpoint()
-	return okA && okB && endpointA == endpointB
+	if okA && okB && endpointA == endpointB {
+		return samefile.Same
+	}
+	if !okA && !okB {
+		clientA, errA := a.Client()
+		clientB, errB := b.Client()
+		if errA == nil && errB == nil && clientA == clientB {
+			return samefile.Same
+		}
+	}
+	// two endpoints may be two names for one server
+	return samefile.Unknown
 }
 
 // endpoint returns the endpoint option the client is created with, or "" for the default. It returns false for a client

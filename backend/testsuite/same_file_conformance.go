@@ -2,7 +2,9 @@ package testsuite
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -107,7 +109,9 @@ func runSameFileTests(t *testing.T, loc vfs.Location) {
 		require.NoError(t, err)
 		target, err := loc.NewFile("missingSelf.txt")
 		require.NoError(t, err)
-		require.Error(t, src.MoveToFile(target))
+		err = src.MoveToFile(target)
+		require.Error(t, err)
+		require.True(t, errors.Is(err, vfs.ErrNotExist) || errors.Is(err, fs.ErrNotExist), "should match ErrNotExist: %v", err)
 		exists, err := target.Exists()
 		require.NoError(t, err)
 		require.False(t, exists, "a failed move should not create the file")

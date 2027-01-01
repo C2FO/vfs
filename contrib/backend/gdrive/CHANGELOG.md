@@ -6,7 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- Moving a file onto itself no longer deletes it when the file had been read first, or when the target is opened through another `FileSystem` for the same drive. The move succeeds and leaves the file as it is. ([#454](https://github.com/C2FO/vfs/issues/454)).
+- Moving a file onto itself no longer deletes it when the file had been read first, when it had not been uploaded yet, or when the target is opened through another `FileSystem` for the same drive. The move succeeds and leaves the file as it is ([#454](https://github.com/C2FO/vfs/issues/454)).
+- Moving a missing file onto itself returns an error that matches `fs.ErrNotExist` ([#454](https://github.com/C2FO/vfs/issues/454)).
 
 ## [[contrib/backend/gdrive/v0.3.0](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fgdrive%2Fv0.3.0)] - 2026-11-05
 ### Added

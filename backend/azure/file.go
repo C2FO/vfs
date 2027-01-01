@@ -16,6 +16,7 @@ import (
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend"
 	"github.com/c2fo/vfs/v7/backend/azure/types"
+	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/options/delete"
 	"github.com/c2fo/vfs/v7/options/newfile"
@@ -600,7 +601,8 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 	}
 
 	if azFile, ok := file.(*File); ok {
-		if f.isSameAuth(azFile) {
+		// Copy runs on the source's account, so it can't reach a target on another one.
+		if f.isSameAuth(azFile) && compareServers(f.location.fileSystem, azFile.location.fileSystem) == samefile.Same {
 			client, err := f.location.fileSystem.Client()
 			if err != nil {
 				return utils.WrapCopyToFileError(err)
@@ -636,42 +638,27 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 // MoveToLocation copies the receiver to the passed location. After the copy succeeds, the original is deleted.
 // Moving a file to the location it is already in leaves it as it is.
 func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
-	if loc, ok := location.(*Location); ok {
-		target, err := loc.NewFile(f.Name())
-		if err != nil {
-			return nil, utils.WrapMoveToLocationError(err)
-		}
-		kept, err := f.keepIfSame(target.(*File))
-		if err != nil {
-			return nil, utils.WrapMoveToLocationError(err)
-		}
-		if kept {
-			return target, nil
-		}
+	var opts []options.NewFileOption
+	if ct := contentTypeOption(f.opts); ct != nil {
+		opts = append(opts, ct)
 	}
-
-	newFile, err := f.CopyToLocation(location)
+	target, err := location.NewFile(f.Name(), opts...)
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
 	}
 
-	return newFile, f.Delete()
+	copied, err := f.move(target)
+	if err != nil && !copied {
+		return nil, utils.WrapMoveToLocationError(err)
+	}
+	return target, utils.WrapMoveToLocationError(err)
 }
 
 // MoveToFile copies the receiver to the specified file and deletes the original file. Moving a file onto itself leaves
 // it as it is.
 func (f *File) MoveToFile(file vfs.File) error {
-	if target, ok := file.(*File); ok {
-		if kept, err := f.keepIfSame(target); kept || err != nil {
-			return utils.WrapMoveToFileError(err)
-		}
-	}
-
-	if err := f.CopyToFile(file); err != nil {
-		return utils.WrapMoveToFileError(err)
-	}
-
-	return f.Delete()
+	_, err := f.move(file)
+	return utils.WrapMoveToFileError(err)
 }
 
 // Delete deletes the file.

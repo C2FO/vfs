@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"reflect"
+	"regexp"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -13,25 +15,26 @@ import (
 	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 )
 
+var errNoMetadata = errors.New("the client returned no metadata")
+
 // objectID identifies the current version of an object.
 type objectID struct {
 	etag, version  string
 	size, modified int64
 }
 
-// keepIfSame completes a move of f onto target, and returns true, when both name the same object.
-func (f *File) keepIfSame(target *File) (bool, error) {
-	if f.key != target.key || f.location.Authority().String() != target.location.Authority().String() {
-		return false, nil
+// move copies f to target and deletes f, unless both name the same object. It returns true once target holds the contents.
+func (f *File) move(target vfs.File) (bool, error) {
+	t, ok := target.(*File)
+	if !ok || f.key != t.key || f.location.Authority().String() != t.location.Authority().String() {
+		return samefile.Move[objectID](f, target, nil)
 	}
-	return samefile.KeepIfSame(f, target, samefile.Check[objectID]{
-		SameServer: func() bool {
-			return f.location.fileSystem == target.location.fileSystem ||
-				sameServer(f.location.fileSystem, target.location.fileSystem)
-		},
+	return samefile.Move(f, target, &samefile.Check[objectID]{
+		Server:      func() samefile.Server { return compareServers(f.location.fileSystem, t.location.fileSystem) },
 		Source:      f.objectID,
-		Target:      target.objectID,
+		Target:      t.objectID,
 		Unavailable: isUnavailable,
+		Identifies:  func(id objectID) bool { return id.etag != "" },
 	})
 }
 
@@ -39,6 +42,9 @@ func (f *File) objectID() (objectID, error) {
 	head, err := f.getHeadObject()
 	if err != nil {
 		return objectID{}, err
+	}
+	if head == nil {
+		return objectID{}, errNoMetadata
 	}
 	return objectID{
 		etag:     aws.ToString(head.ETag),
@@ -64,47 +70,78 @@ func isUnavailable(err error) bool {
 	return false
 }
 
-// sameServer reports whether both file systems are known to reach the same server, where a bucket name is unique.
-func sameServer(a, b *FileSystem) bool {
-	serverA, okA := a.server()
-	serverB, okB := b.server()
-	return okA && okB && serverA == serverB
+// compareServers compares the servers two file systems reach. A bucket name is unique within one.
+func compareServers(a, b *FileSystem) samefile.Server {
+	if a == b {
+		return samefile.Same
+	}
+	clientA, errA := a.Client()
+	clientB, errB := b.Client()
+	if errA != nil || errB != nil {
+		return samefile.Unknown
+	}
+	if samefile.SameClient(clientA, clientB) {
+		return samefile.Same
+	}
+	serverA, serverB := serverOf(clientA), serverOf(clientB)
+	switch {
+	case serverA.name == "" || serverB.name == "":
+		return samefile.Unknown
+	case serverA == serverB:
+		return samefile.Same
+	case serverA.aws && serverB.aws:
+		return samefile.Different
+	}
+	// two other endpoints may be two names for one server
+	return samefile.Unknown
 }
 
-// server names the server the client talks to. It returns false when a custom client doesn't reveal it.
-func (fs *FileSystem) server() (string, bool) {
-	client, err := fs.Client()
-	if err != nil {
-		return "", false
-	}
+// server names the server a client talks to: an AWS partition or an endpoint.
+type server struct {
+	name string
+	aws  bool
+}
+
+// defaultResolver is the type of resolver a client has unless the caller replaced it.
+var defaultResolver = reflect.TypeOf(s3.NewDefaultEndpointResolverV2())
+
+// serverOf returns the server a client talks to, or an empty one when the client doesn't reveal it.
+func serverOf(client Client) server {
 	c, ok := client.(*s3.Client)
 	if !ok {
-		return "", false
+		return server{}
 	}
 	opts := c.Options()
-	return serverName(aws.ToString(opts.BaseEndpoint), opts.Region), true
+	// a custom resolver can send requests anywhere
+	if opts.EndpointResolver != nil || //nolint:staticcheck // deprecated, but callers can still set it
+		reflect.TypeOf(opts.EndpointResolverV2) != defaultResolver {
+		return server{}
+	}
+	return endpointServer(aws.ToString(opts.BaseEndpoint), opts.Region)
 }
 
-// serverName reduces every AWS endpoint to its partition, because a bucket can be reached through any of them.
+// awsEndpoint matches the host names of S3 itself, but not those of other services hosted on AWS, such as a load balancer
+// in front of an S3-compatible server. Its groups are the region, if the name has one, and the China suffix.
+var awsEndpoint = regexp.MustCompile(
+	`^(?:[^/]+\.)?s3(?:-fips|-accelerate)?(?:\.dualstack)?(?:[.-]([a-z]{2,4}(?:-[a-z]+)+-\d+))?(?:\.vpce)?\.amazonaws\.com(\.cn)?$`)
+
+// endpointServer reduces every AWS endpoint to its partition, because a bucket can be reached through any of them.
 // Another endpoint is its own server.
-func serverName(endpoint, region string) string {
+func endpointServer(endpoint, region string) server {
 	if endpoint == "" {
-		return partition(region)
+		return server{name: partition(region), aws: true}
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" {
-		return endpoint
+		return server{name: endpoint}
 	}
-	host := strings.ToLower(u.Hostname())
-	switch {
-	case strings.HasSuffix(host, ".amazonaws.com.cn"):
-		return "aws-cn"
-	case strings.HasSuffix(host, ".amazonaws.com") && strings.Contains(host, "us-gov-"):
-		return "aws-us-gov"
-	case strings.HasSuffix(host, ".amazonaws.com"):
-		return "aws"
+	if m := awsEndpoint.FindStringSubmatch(strings.ToLower(u.Hostname())); m != nil {
+		if m[2] != "" {
+			return server{name: "aws-cn", aws: true}
+		}
+		return server{name: partition(m[1]), aws: true}
 	}
-	return strings.ToLower(u.Scheme+"://"+u.Host) + strings.TrimRight(u.Path, "/")
+	return server{name: strings.ToLower(u.Scheme+"://"+u.Host) + strings.TrimRight(u.Path, "/")}
 }
 
 // partition returns the AWS partition of a region. Bucket names are only unique within one.
