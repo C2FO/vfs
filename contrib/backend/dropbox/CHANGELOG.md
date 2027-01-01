@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [[contrib/backend/dropbox/v1.3.3](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.3)] - 2027-01-01
 ### Fixed
 - Copying a file onto itself, or moving it to the location it is already in, no longer deletes it. Both now succeed and leave the file unchanged, including when the names differ only in letter case. Copying a file that does not exist onto one that does now returns an error that matches `fs.ErrNotExist` and no longer deletes the existing file ([#453](https://github.com/C2FO/vfs/issues/453)).
 
