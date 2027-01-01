@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [[v7.41.1](https://github.com/C2FO/vfs/releases/tag/v7.41.1)] - 2027-01-01
+### Fixed
+- `delete.WithAllVersions()` now only acts on the file being deleted, not on every object whose name starts with its name. On `gs` this deleted other files (e.g. deleting `a.txt` also deleted `a.txt.bak`); `s3` and `azure` sent delete requests for other files' version IDs ([#438](https://github.com/C2FO/vfs/issues/438)).
+- `s3`: `delete.WithAllVersions()` now removes all versions when there is more than one page of them, and also removes the file's delete markers ([#438](https://github.com/C2FO/vfs/issues/438)).
+
 ## [[v7.41.0](https://github.com/C2FO/vfs/releases/tag/v7.41.0)] - 2026-12-10
 ### Security
 - Updated indirect dependency `github.com/klauspost/compress` from v1.19.2 to v1.20.2 in `testcontainers` to resolve GHSA-fpmh-frq8-7rj8 ([#425](https://github.com/C2FO/vfs/pull/425)).
