@@ -109,6 +109,18 @@ var defaultSSHConfig = &ssh.ClientConfig{
 	},
 }
 
+// defaultPort is used when the authority doesn't name a port.
+const defaultPort = 22
+
+// dialAddress returns the host and port to connect to.
+func dialAddress(a authority.Authority) string {
+	port := a.Port()
+	if port == 0 {
+		port = defaultPort
+	}
+	return net.JoinHostPort(a.Host(), strconv.Itoa(int(port)))
+}
+
 // GetClient returns a new sftp client and underlying ssh client(io.Closer) using the given authority and options.
 func GetClient(a authority.Authority, opts Options) (sftpclient *_sftp.Client, sshclient *ssh.Client, err error) {
 	// setup Authentication
@@ -145,11 +157,7 @@ func GetClient(a authority.Authority, opts Options) (sftpclient *_sftp.Client, s
 		connectTimeout = time.Duration(opts.ConnectTimeout) * time.Second
 	}
 
-	// default to port 22
-	host := fmt.Sprintf("%s:%d", a.Host(), a.Port())
-	if a.Port() == 0 {
-		host = fmt.Sprintf("%s:%d", host, 22)
-	}
+	host := dialAddress(a)
 
 	// Create context with timeout to cover full connection + auth
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)

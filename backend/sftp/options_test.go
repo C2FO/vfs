@@ -633,6 +633,24 @@ func (o *optionsSuite) TestGetFileMode() {
 	}
 }
 
+func (o *optionsSuite) TestDialAddress() {
+	tests := []struct {
+		name, authority, expected string
+	}{
+		{name: "default port", authority: "user@host.com", expected: "host.com:22"},
+		{name: "explicit port", authority: "user@host.com:2222", expected: "host.com:2222"},
+		{name: "IPv6 with default port", authority: "user@[::1]", expected: "[::1]:22"},
+		{name: "IPv6 with explicit port", authority: "user@[::1]:2222", expected: "[::1]:2222"},
+	}
+	for _, tt := range tests {
+		o.Run(tt.name, func() {
+			a, err := authority.NewAuthority(tt.authority)
+			o.Require().NoError(err)
+			o.Equal(tt.expected, dialAddress(a))
+		})
+	}
+}
+
 func TestUtils(t *testing.T) {
 	suite.Run(t, new(optionsSuite))
 }
