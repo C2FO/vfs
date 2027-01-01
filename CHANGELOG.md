@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - CI workflows now run on pull requests that target the `v8` branch.
 - CHANGELOG validation in CI now compares against the pull request's base branch instead of always comparing against `main`.
+- The pre-commit CHANGELOG check on the `v8` branch now compares against `v8` instead of `main`, so a missing entry is caught before CI. The hook also works from linked worktrees and on commits that touch several modules ([#442](https://github.com/C2FO/vfs/issues/442)).
 
 ### Documentation
 - Documented that versions tagged from the `v8` development branch must be prereleases.

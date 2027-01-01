@@ -18,7 +18,9 @@ tasks:
       - '**/*.go'
   - name: Run golangci-lint
     default_selected: true
-    command: "golangci-lint run --new-from-rev HEAD --max-same-issues 0 --build-tags=vfsintegration ./..."
+    # Modules are linted in parallel, and without --allow-parallel-runners
+    # golangci-lint exits with an error when another run is in progress.
+    command: "golangci-lint run --allow-parallel-runners --new-from-rev HEAD --max-same-issues 0 --build-tags=vfsintegration ./..."
     per_module: true
     paths:
       - '**/*.go'
@@ -35,4 +37,17 @@ tasks:
     # running whatever was first cached locally, even after newer v1.x
     # images ship. Cost is one HTTP HEAD per invocation; layers stay
     # cached so re-downloads only happen on a real version bump.
-    command: docker run --rm --pull=always -v "{{.repo_root}}:/workspace" ghcr.io/c2fo/releasegen:v1 validate --repo-root /workspace
+    #
+    # The checkout and the shared git directory are both mounted at their
+    # host paths. In a linked worktree .git is a file that points into the
+    # common git directory; mounting at host paths keeps that pointer
+    # resolvable inside the container. The paths are resolved by the shell
+    # so this works with any installed prenup version.
+    #
+    # GITHUB_BASE_REF makes releasegen compare against origin/v8. Without it
+    # the comparison is against origin/main, where the entries already on v8
+    # count as new. Remove it when v8 merges to main.
+    command: |
+      R=$(git rev-parse --show-toplevel)
+      C=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
+      docker run --rm --pull=always -e GITHUB_BASE_REF=v8 -v "$R:$R" -v "$C:$C" ghcr.io/c2fo/releasegen:v1 validate --repo-root "$R"
