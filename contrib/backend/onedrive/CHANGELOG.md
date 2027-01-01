@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [[contrib/backend/onedrive/v0.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fonedrive%2Fv0.3.1)] - 2027-01-01
 ### Documentation
 - Noted in the README that shortcuts to shared folders are not supported ([#400](https://github.com/C2FO/vfs/issues/400)).
 
