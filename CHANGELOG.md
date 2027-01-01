@@ -5,10 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `azure`: `BlobProperties` includes the blob's `ETag` ([#454](https://github.com/C2FO/vfs/issues/454)).
+
 ### Fixed
 - `mem`, `s3`, `gs`, `azure`, `sftp`: moving a file onto itself no longer deletes it. The move succeeds and leaves the file as it is ([#454](https://github.com/C2FO/vfs/issues/454)).
 - `sftp`: copying a file onto itself no longer truncates it ([#454](https://github.com/C2FO/vfs/issues/454)).
 - `sftp`: moving a file that doesn't exist onto one that does no longer deletes the target before failing ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `sftp`: two files count as being on the same server when they use the same login, including one set with `Options.Username`, and when their hosts differ only in letter case or one leaves out the default port. Moves between different logins on one host now copy and delete instead of renaming with the source's login ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `os`: moving a file onto itself closes both handles, and a rename that fails on Windows with `Access is denied` no longer falls back to copying the file over itself ([#454](https://github.com/C2FO/vfs/issues/454)).
 - `backend/testsuite`: `RunFileTests` checks these cases, so a third-party backend that loses a file this way now fails the suite.
 
 ## [[v7.41.5](https://github.com/C2FO/vfs/releases/tag/v7.41.5)] - 2027-01-01

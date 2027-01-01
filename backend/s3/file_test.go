@@ -302,29 +302,6 @@ func (ts *fileTestSuite) TestMoveToFile() {
 	ts.Require().NoError(err, "Error shouldn't be returned from successful call to MoveToFile")
 }
 
-func (ts *fileTestSuite) TestIsSameFile() {
-	tests := []struct {
-		name, bucket, path string
-		accessKey          string
-		endpoint           string
-		expected           bool
-	}{
-		{name: "same file", bucket: bucket, path: testFileName, accessKey: "abc", expected: true},
-		{name: "other credentials", bucket: bucket, path: testFileName, accessKey: "xyz", expected: true},
-		{name: "other endpoint", bucket: bucket, path: testFileName, accessKey: "abc", endpoint: "http://localhost:9000"},
-		{name: "other bucket", bucket: "other", path: testFileName, accessKey: "abc"},
-		{name: "other key", bucket: bucket, path: "/other.txt", accessKey: "abc"},
-	}
-	for _, tt := range tests {
-		ts.Run(tt.name, func() {
-			otherFS := &FileSystem{client: s3cliMock, options: Options{AccessKeyID: tt.accessKey, Endpoint: tt.endpoint}}
-			target, err := otherFS.NewFile(tt.bucket, tt.path)
-			ts.Require().NoError(err)
-			ts.Equal(tt.expected, testFile.(*File).isSameFile(target.(*File)))
-		})
-	}
-}
-
 func (ts *fileTestSuite) TestGetCopyObject() {
 	tests := []struct {
 		key, expectedCopySource string

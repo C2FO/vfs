@@ -633,56 +633,29 @@ func (f *File) Touch() error {
 }
 
 // CopyToFile copies the file to the target file.
-func (f *File) CopyToFile(targetFile vfs.File) error {
+func (f *File) CopyToFile(targetFile vfs.File) (err error) {
 	// Validate cursor position
 	if f.cursorPos != 0 {
 		return vfs.ErrCopyToNotPossible
 	}
 
+	// Deleting the target to make room for the copy would delete the source too.
+	if tf, ok := targetFile.(*File); ok {
+		if kept, err := f.keepIfSame(tf); kept || err != nil {
+			return utils.WrapCopyToFileError(err)
+		}
+	}
+
+	// Closing the target uploads a streamed copy, so a move must not go on to delete the source if it fails.
 	defer func() {
-		_ = targetFile.Close()
-		_ = f.Close()
+		if cerr := errors.Join(targetFile.Close(), f.Close()); cerr != nil && err == nil {
+			err = utils.WrapCopyToFileError(cerr)
+		}
 	}()
 
 	// If target is also Dropbox, use native copy
 	if tf, ok := targetFile.(*File); ok && f.location.fileSystem == tf.location.fileSystem {
-		// Check if target exists and delete it first (Dropbox copy doesn't overwrite by default)
-		exists, err := tf.Exists()
-		if err != nil {
-			return utils.WrapCopyToFileError(err)
-		}
-		if exists {
-			// Deleting the target would delete the source too.
-			if f.isSameFile(tf) {
-				return nil
-			}
-
-			// Without a source to copy, the target would be deleted for nothing.
-			sourceExists, err := f.Exists()
-			if err != nil {
-				return utils.WrapCopyToFileError(err)
-			}
-			if !sourceExists {
-				return utils.WrapCopyToFileError(iofs.ErrNotExist)
-			}
-
-			if err := tf.Delete(); err != nil {
-				return utils.WrapCopyToFileError(err)
-			}
-		}
-
-		client, err := f.location.fileSystem.Client()
-		if err != nil {
-			return utils.WrapCopyToFileError(err)
-		}
-
-		_, err = client.CopyV2(&files.RelocationArg{
-			RelocationPath: files.RelocationPath{
-				FromPath: f.path,
-				ToPath:   tf.path,
-			},
-		})
-		return utils.WrapCopyToFileError(err)
+		return utils.WrapCopyToFileError(f.nativeCopy(tf))
 	}
 
 	// Otherwise use standard copy
@@ -693,9 +666,93 @@ func (f *File) CopyToFile(targetFile vfs.File) error {
 	return nil
 }
 
-// isSameFile reports whether both handles name the same Dropbox file. Dropbox paths are case-insensitive.
-func (f *File) isSameFile(other *File) bool {
-	return f.location.fileSystem == other.location.fileSystem && strings.EqualFold(f.path, other.path)
+// nativeCopy copies f to tf, a different path on the same FileSystem, without downloading it.
+func (f *File) nativeCopy(tf *File) error {
+	// Check if target exists and delete it first (Dropbox copy doesn't overwrite by default)
+	exists, err := tf.Exists()
+	if err != nil {
+		return err
+	}
+	if exists {
+		// Without a source to copy, the target would be deleted for nothing.
+		sourceExists, err := f.Exists()
+		if err != nil {
+			return err
+		}
+		if !sourceExists {
+			return iofs.ErrNotExist
+		}
+
+		if err := tf.Delete(); err != nil {
+			return err
+		}
+	}
+
+	client, err := f.location.fileSystem.Client()
+	if err != nil {
+		return err
+	}
+
+	_, err = client.CopyV2(&files.RelocationArg{
+		RelocationPath: files.RelocationPath{
+			FromPath: f.path,
+			ToPath:   tf.path,
+		},
+	})
+	return err
+}
+
+// keepIfSame completes a copy or move of f onto target, and returns true, when both name the same file. The file is left
+// as it is, a write that target has not uploaded is discarded, and both handles are closed.
+func (f *File) keepIfSame(target *File) (bool, error) {
+	same, err := f.isSameFile(target)
+	if err != nil {
+		return false, errors.Join(err, target.Close(), f.Close())
+	}
+	if !same {
+		return false, nil
+	}
+
+	if target != f {
+		target.writeCalled = false // Close uploads only what was written
+	}
+	if err := errors.Join(target.Close(), f.Close()); err != nil {
+		return true, err
+	}
+
+	client, err := f.location.fileSystem.Client()
+	if err != nil {
+		return true, err
+	}
+	_, err = f.requireFile(client)
+	return true, err
+}
+
+// isSameFile reports whether both handles name the same Dropbox file. Dropbox paths are case-insensitive. Two file
+// systems may use different accounts, so across them the files' IDs and revisions are compared.
+func (f *File) isSameFile(other *File) (bool, error) {
+	if !strings.EqualFold(f.path, other.path) {
+		return false, nil
+	}
+	if f.location.fileSystem == other.location.fileSystem {
+		return true, nil
+	}
+
+	var found [2]*files.FileMetadata
+	for i, file := range []*File{f, other} {
+		client, err := file.location.fileSystem.Client()
+		if err != nil {
+			return false, err
+		}
+		found[i], err = file.requireFile(client)
+		if errors.Is(err, iofs.ErrNotExist) || errors.Is(err, errIsFolder) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return found[0].Id != "" && found[0].Id == found[1].Id && found[0].Rev == found[1].Rev, nil
 }
 
 // CopyToLocation copies the file to the target location.
@@ -712,21 +769,23 @@ func (f *File) CopyToLocation(location vfs.Location) (vfs.File, error) {
 	return newFile, nil
 }
 
-// MoveToFile moves the file to the target file.
+// MoveToFile moves the file to the target file. Moving a file onto itself, or onto a path that differs only in letter
+// case, leaves it as it is.
 func (f *File) MoveToFile(targetFile vfs.File) error {
 	// Validate cursor position
 	if f.cursorPos != 0 {
 		return vfs.ErrCopyToNotPossible
 	}
 
+	// Dropbox refuses to move a file onto itself, and doesn't support renames that only change letter case.
+	if tf, ok := targetFile.(*File); ok {
+		if kept, err := f.keepIfSame(tf); kept || err != nil {
+			return utils.WrapMoveToFileError(err)
+		}
+	}
+
 	// If target is also Dropbox, use native move
 	if tf, ok := targetFile.(*File); ok && f.location.fileSystem == tf.location.fileSystem {
-		// Dropbox refuses to move a file onto itself, while CopyToFile leaves it as it is. A path that differs only in
-		// letter case is a rename, which Dropbox accepts.
-		if f.path == tf.path {
-			return utils.WrapMoveToFileError(f.CopyToFile(tf))
-		}
-
 		client, err := f.location.fileSystem.Client()
 		if err != nil {
 			return utils.WrapMoveToFileError(err)
@@ -765,14 +824,24 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 		}
 	}
 
+	// The file may already be where it was asked to go, and deleting the source would then delete the result.
+	if l, ok := location.(*Location); ok && l != nil {
+		target, err := l.NewFile(f.Name())
+		if err != nil {
+			return nil, utils.WrapMoveToLocationError(err)
+		}
+		kept, err := f.keepIfSame(target.(*File))
+		if err != nil {
+			return nil, utils.WrapMoveToLocationError(err)
+		}
+		if kept {
+			return target, nil
+		}
+	}
+
 	newFile, err := f.CopyToLocation(location)
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
-	}
-
-	// The file is already where it was asked to go, so deleting the source would delete the result.
-	if nf, ok := newFile.(*File); ok && f.isSameFile(nf) {
-		return newFile, nil
 	}
 
 	if err := f.Delete(); err != nil {

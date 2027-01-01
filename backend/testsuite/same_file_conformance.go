@@ -79,6 +79,20 @@ func runSameFileTests(t *testing.T, loc vfs.Location) {
 		requireKept(t, name)
 	})
 
+	// Reading first can leave a backend with local state that rules out its native move.
+	t.Run("MoveToFile onto itself after reading", func(t *testing.T) {
+		const name = "moveToSelfAfterRead.txt"
+		src := write(t, name)
+		_, err := io.ReadAll(src)
+		require.NoError(t, err)
+		_, err = src.Seek(0, io.SeekStart)
+		require.NoError(t, err)
+		target, err := loc.NewFile(name)
+		require.NoError(t, err)
+		require.NoError(t, src.MoveToFile(target))
+		requireKept(t, name)
+	})
+
 	t.Run("MoveToLocation onto itself", func(t *testing.T) {
 		const name = "moveToSelfLocation.txt"
 		src := write(t, name)

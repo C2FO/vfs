@@ -233,7 +233,7 @@ If `VFS_INTEGRATION_LOCATIONS` is empty, these runners have no locations to test
 - `LastModified()` timestamp
 - `CopyToLocation()` and `CopyToFile()` copy operations
 - `MoveToLocation()` and `MoveToFile()` move operations
-- Moving a file onto itself succeeds and keeps it, and copying a file onto itself never damages it (a backend may refuse
+- Moving a file onto itself succeeds and keeps it, even after reading it, and copying a file onto itself never damages it (a backend may refuse
   the copy with an error)
 - Moving a file that does not exist fails and leaves an existing target alone
 - `Touch()` creating/updating files

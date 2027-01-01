@@ -84,14 +84,19 @@ func (f *File) Close() error {
 		}
 	}
 
+	f.discard()
+
+	return nil
+}
+
+// discard resets the handle as if it had been closed, dropping any write that has not been committed.
+func (f *File) discard() {
 	f.seekCalled = false
 	f.readCalled = false
 	f.readWriteSeeker = nil
 	f.writeMode = none
 	f.isOpen = false
 	f.cursor = 0
-
-	return nil
 }
 
 // Read implements the io.Reader interface.  Returns number of bytes read and potential errors
@@ -334,12 +339,7 @@ func (f *File) CopyToFile(target vfs.File) (err error) {
 	if memTarget, ok := target.(*File); ok {
 		// Reset any open-handle cursor/mode state so Write enters truncate mode and Close
 		// replaces memFile.contents atomically without exposing an empty slice mid-copy.
-		memTarget.seekCalled = false
-		memTarget.readCalled = false
-		memTarget.readWriteSeeker = nil
-		memTarget.writeMode = none
-		memTarget.isOpen = false
-		memTarget.cursor = 0
+		memTarget.discard()
 	}
 
 	if err := writeContents(target, contents); err != nil {
@@ -392,6 +392,9 @@ func (f *File) MoveToFile(file vfs.File) error {
 	}
 
 	if target, ok := file.(*File); ok && f.isSameFile(target) {
+		if target != f {
+			target.discard()
+		}
 		if err := samefile.Keep(f, target); err != nil {
 			return utils.WrapMoveToFileError(err)
 		}

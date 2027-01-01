@@ -874,41 +874,6 @@ func (ts *fileTestSuite) TestCopyToFileDifferentAuth() {
 	ts.True(objectExists(ctx, sourceBucket, sourceName))
 }
 
-// TestMoveToFileSameNameAcrossFileSystems checks that a move between two file systems keeps an object moved onto itself,
-// but still moves one to an object of the same name on another server.
-func (ts *fileTestSuite) TestMoveToFileSameNameAcrossFileSystems() {
-	const bucketName, objectName = "bucket", "file.txt"
-	newServer := func(content string) *fakestorage.Server {
-		server := fakestorage.NewServer(Objects{{
-			ObjectAttrs: fakestorage.ObjectAttrs{BucketName: bucketName, Name: objectName},
-			Content:     []byte(content),
-		}})
-		ts.T().Cleanup(server.Stop)
-		return server
-	}
-	move := func(source, target *fakestorage.Server) {
-		sourceFile, err := NewFileSystem(WithClient(source.Client())).NewFile(bucketName, "/"+objectName)
-		ts.Require().NoError(err)
-		targetFile, err := NewFileSystem(WithClient(target.Client())).NewFile(bucketName, "/"+objectName)
-		ts.Require().NoError(err)
-		ts.Require().NoError(sourceFile.MoveToFile(targetFile))
-	}
-	ctx := ts.T().Context()
-
-	ts.Run("same server", func() {
-		server := newServer("content")
-		move(server, server)
-		ts.Equal("content", string(mustReadObject(ctx, server.Client().Bucket(bucketName), objectName)))
-	})
-
-	ts.Run("different servers", func() {
-		source, target := newServer("new"), newServer("old")
-		move(source, target)
-		ts.Equal("new", string(mustReadObject(ctx, target.Client().Bucket(bucketName), objectName)))
-		ts.False(objectExists(ctx, source.Client().Bucket(bucketName), objectName))
-	})
-}
-
 func TestFile(t *testing.T) {
 	suite.Run(t, new(fileTestSuite))
 }

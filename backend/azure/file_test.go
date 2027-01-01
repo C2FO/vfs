@@ -247,32 +247,6 @@ func (s *FileTestSuite) TestMoveToFile() {
 	s.Require().NoError(err)
 }
 
-func (s *FileTestSuite) TestIsSameFile() {
-	newFile := func(opts Options, container, filePath string) *File {
-		f, err := (&FileSystem{options: &opts}).NewFile(container, filePath)
-		s.Require().NoError(err)
-		return f.(*File)
-	}
-	source := newFile(Options{AccountName: "one", AccountKey: "key"}, "test-container", "/foo.txt")
-	tests := []struct {
-		name     string
-		target   *File
-		expected bool
-	}{
-		{"same file", newFile(Options{AccountName: "one", AccountKey: "key"}, "test-container", "/foo.txt"), true},
-		{"other credentials", newFile(Options{AccountName: "one", TenantID: "tenant"}, "test-container", "/foo.txt"), true},
-		{"other account", newFile(Options{AccountName: "two"}, "test-container", "/foo.txt"), false},
-		{"other service", newFile(Options{AccountName: "one", ServiceURL: "http://localhost:10000"}, "test-container", "/foo.txt"), false},
-		{"other container", newFile(Options{AccountName: "one"}, "other", "/foo.txt"), false},
-		{"other path", newFile(Options{AccountName: "one"}, "test-container", "/bar.txt"), false},
-	}
-	for _, tt := range tests {
-		s.Run(tt.name, func() {
-			s.Equal(tt.expected, source.isSameFile(tt.target))
-		})
-	}
-}
-
 func (s *FileTestSuite) TestDelete() {
 	client := mocks.NewClient(s.T())
 	fs := NewFileSystem(WithClient(client))

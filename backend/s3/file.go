@@ -19,7 +19,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/options/delete"
 	"github.com/c2fo/vfs/v7/options/newfile"
@@ -174,11 +173,10 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 // returned.
 // Moving a file onto itself leaves it as it is.
 func (f *File) MoveToFile(file vfs.File) error {
-	if target, ok := file.(*File); ok && f.isSameFile(target) {
-		if err := samefile.Keep(f, target); err != nil {
+	if target, ok := file.(*File); ok {
+		if kept, err := f.keepIfSame(target); kept || err != nil {
 			return utils.WrapMoveToFileError(err)
 		}
-		return nil
 	}
 
 	if err := f.CopyToFile(file); err != nil {
@@ -186,15 +184,6 @@ func (f *File) MoveToFile(file vfs.File) error {
 	}
 
 	return f.Delete()
-}
-
-// isSameFile reports whether both handles name the same object. Bucket names are unique within an endpoint, so the
-// credentials and region used to reach the bucket don't matter.
-func (f *File) isSameFile(target *File) bool {
-	return f.key == target.key &&
-		f.location.Authority().String() == target.location.Authority().String() &&
-		(f.location.fileSystem == target.location.fileSystem ||
-			f.location.fileSystem.options.Endpoint == target.location.fileSystem.options.Endpoint)
 }
 
 // MoveToLocation works by first calling File.CopyToLocation(vfs.Location) then, if that
@@ -208,10 +197,11 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 		if err != nil {
 			return nil, utils.WrapMoveToLocationError(err)
 		}
-		if f.isSameFile(target.(*File)) {
-			if err := samefile.Keep(f, target); err != nil {
-				return nil, utils.WrapMoveToLocationError(err)
-			}
+		kept, err := f.keepIfSame(target.(*File))
+		if err != nil {
+			return nil, utils.WrapMoveToLocationError(err)
+		}
+		if kept {
 			return target, nil
 		}
 	}

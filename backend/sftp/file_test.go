@@ -699,12 +699,53 @@ func (ts *fileTestSuite) TestMoveToFile_missingSourceKeepsTarget() {
 	ts.Require().ErrorIs(source.MoveToFile(target), os.ErrNotExist)
 }
 
+// TestOntoItselfAfterWrite checks the cursor of a handle that has only been written to, which Seek would lose.
+func (ts *fileTestSuite) TestOntoItselfAfterWrite() {
+	operations := map[string]func(source, target vfs.File) error{
+		"copy": func(source, target vfs.File) error { return source.CopyToFile(target) },
+		"move": func(source, target vfs.File) error { return source.MoveToFile(target) },
+	}
+	for name, operation := range operations {
+		ts.Run(name, func() {
+			handle := mocks.NewReadWriteSeekCloser(ts.T())
+			handle.EXPECT().Write([]byte("abc")).Return(3, nil).Once()
+			handle.EXPECT().Seek(int64(0), io.SeekCurrent).Return(3, nil).Once()
+			handle.EXPECT().Close().Return(nil).Once()
+			client := mocks.NewClient(ts.T())
+			client.EXPECT().MkdirAll("/some").Return(nil).Once()
+
+			source := ts.newMockFile(client, "user@host1.com:22", "/some/path.txt")
+			source.opener = func(Client, string, int) (ReadWriteSeekCloser, error) { return handle, nil }
+			_, err := source.Write([]byte("abc"))
+			ts.Require().NoError(err)
+
+			target := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
+			ts.Require().ErrorIs(operation(source, target), vfs.ErrCopyToNotPossible)
+		})
+	}
+
+	ts.Run("failed cursor check", func() {
+		errSeek := errors.New("seek failed")
+		handle := mocks.NewReadWriteSeekCloser(ts.T())
+		handle.EXPECT().Seek(int64(0), io.SeekCurrent).Return(0, errSeek).Once()
+		handle.EXPECT().Close().Return(nil).Once()
+		source := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
+		source.sftpfile = handle
+		ts.Require().ErrorIs(source.MoveToFile(ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")), errSeek)
+	})
+}
+
 func (ts *fileTestSuite) TestIsSameFile() {
 	source := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
 	tests := []struct {
 		name, authority, path string
+		username              string // Options.Username
 		expected              bool
 	}{
+		{name: "host in another letter case", authority: "user@HOST1.com:22", path: "/some/path.txt", expected: true},
+		{name: "default port", authority: "user@host1.com", path: "/some/path.txt", expected: true},
+		{name: "user from options", authority: "host1.com:22", path: "/some/path.txt", username: "user", expected: true},
+		{name: "options override the user", authority: "user@host1.com:22", path: "/some/path.txt", username: "other"},
 		{name: "same file", authority: "user@host1.com:22", path: "/some/path.txt", expected: true},
 		{name: "different path", authority: "user@host1.com:22", path: "/other/path.txt"},
 		{name: "different user", authority: "other@host1.com:22", path: "/some/path.txt"},
@@ -713,7 +754,9 @@ func (ts *fileTestSuite) TestIsSameFile() {
 	}
 	for _, tt := range tests {
 		ts.Run(tt.name, func() {
-			ts.Equal(tt.expected, source.isSameFile(ts.newMockFile(nil, tt.authority, tt.path)))
+			target := ts.newMockFile(nil, tt.authority, tt.path)
+			target.location.fileSystem.options.Username = tt.username
+			ts.Equal(tt.expected, source.isSameFile(target))
 		})
 	}
 }

@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- Moving a file onto itself no longer deletes it when the file had been read first, or when the target is opened through another `FileSystem` for the same drive. The move succeeds and leaves the file as it is. ([#454](https://github.com/C2FO/vfs/issues/454)).
 
 ## [[contrib/backend/gdrive/v0.3.0](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fgdrive%2Fv0.3.0)] - 2026-11-05
 ### Added

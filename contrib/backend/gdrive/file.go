@@ -277,10 +277,16 @@ func (f *File) CopyToLocation(location vfs.Location) (vfs.File, error) {
 	return newFile, nil
 }
 
-// MoveToFile moves the file to the target file.
+// MoveToFile moves the file to the target file. Moving a file onto itself leaves it as it is.
 func (f *File) MoveToFile(targetFile vfs.File) error {
 	if f.cursorPos != 0 {
 		return vfs.ErrCopyToNotPossible
+	}
+
+	if tf, ok := targetFile.(*File); ok {
+		if kept, err := f.keepIfSame(tf); kept || err != nil {
+			return utils.WrapMoveToFileError(err)
+		}
 	}
 
 	if tf, ok := f.nativeTarget(targetFile); ok {
@@ -322,6 +328,64 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 	}
 
 	return newFile, nil
+}
+
+// keepIfSame completes a move of f onto target, and returns true, when both name the same file. The file is left as it is,
+// a write that target has not uploaded is discarded, and both handles are closed.
+func (f *File) keepIfSame(target *File) (bool, error) {
+	same, err := f.isSameFile(target)
+	if err != nil {
+		return false, errors.Join(err, target.Close(), f.Close())
+	}
+	if !same {
+		return false, nil
+	}
+
+	if err := f.closeBoth(target); err != nil {
+		return true, err
+	}
+	item, err := f.getItem()
+	if err != nil {
+		return true, err
+	}
+	if item.IsFolder {
+		return true, ErrNotFound
+	}
+	return true, nil
+}
+
+// closeBoth discards any write that target has not uploaded, then closes f.
+func (f *File) closeBoth(target *File) error {
+	var targetErr error
+	if target != f {
+		targetErr = target.reset()
+	}
+	return errors.Join(targetErr, f.Close())
+}
+
+// isSameFile reports whether both handles name the same file. Two file systems may use
+// different accounts or drives, so across them the items are compared.
+func (f *File) isSameFile(target *File) (bool, error) {
+	if f.path != target.path {
+		return false, nil
+	}
+	if f.location.fileSystem == target.location.fileSystem && f.location.authority.String() == target.location.authority.String() {
+		return true, nil
+	}
+
+	var found [2]*Item
+	for i, file := range []*File{f, target} {
+		item, err := file.getItem()
+		if err != nil {
+			if isMissing(err) {
+				return false, nil
+			}
+			return false, err
+		}
+		found[i] = item
+	}
+	return found[0].ID != "" && found[0].ID == found[1].ID && found[0].Size == found[1].Size &&
+		found[0].ModTime.Equal(found[1].ModTime), nil
 }
 
 // nativeTarget returns the target as a *File when a server-side copy or move is possible: same

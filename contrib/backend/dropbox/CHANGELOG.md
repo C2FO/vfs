@@ -6,7 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- `File.MoveToFile` onto the same file now succeeds and leaves it as it is, like `MoveToLocation`. Previously it returned a `cant_move_folder_into_itself` error ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `File.MoveToFile` onto the same file now succeeds and leaves it as it is, like `MoveToLocation`. Previously it returned a `cant_move_folder_into_itself` error. This includes paths that differ only in letter case, which Dropbox can't rename, and two file systems that use the same account ([#454](https://github.com/C2FO/vfs/issues/454)).
+- Copying or moving a file returns an error when uploading the target fails. Previously the copy reported success, and a move to another account or file system then deleted the source ([#454](https://github.com/C2FO/vfs/issues/454)).
 
 ## [[contrib/backend/dropbox/v1.3.3](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.3)] - 2027-01-01
 ### Fixed

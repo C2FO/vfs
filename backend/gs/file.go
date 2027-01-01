@@ -16,7 +16,6 @@ import (
 
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend"
-	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/options/delete"
 	"github.com/c2fo/vfs/v7/options/newfile"
@@ -577,14 +576,11 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 		if err != nil {
 			return nil, utils.WrapMoveToLocationError(err)
 		}
-		same, err := f.isSameFile(target.(*File))
+		kept, err := f.keepIfSame(target.(*File))
 		if err != nil {
 			return nil, utils.WrapMoveToLocationError(err)
 		}
-		if same {
-			if err := samefile.Keep(f, target); err != nil {
-				return nil, utils.WrapMoveToLocationError(err)
-			}
+		if kept {
 			return target, nil
 		}
 	}
@@ -604,15 +600,8 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 // returned. Moving a file onto itself leaves it as it is.
 func (f *File) MoveToFile(file vfs.File) error {
 	if target, ok := file.(*File); ok {
-		same, err := f.isSameFile(target)
-		if err != nil {
+		if kept, err := f.keepIfSame(target); kept || err != nil {
 			return utils.WrapMoveToFileError(err)
-		}
-		if same {
-			if err := samefile.Keep(f, target); err != nil {
-				return utils.WrapMoveToFileError(err)
-			}
-			return nil
 		}
 	}
 
@@ -621,31 +610,6 @@ func (f *File) MoveToFile(file vfs.File) error {
 	}
 
 	return f.Delete()
-}
-
-// isSameFile reports whether both handles name the same object. Two file systems can hold clients for different servers
-// that have a bucket of the same name, and a client doesn't expose its endpoint, so across file systems the objects are
-// compared by generation.
-func (f *File) isSameFile(target *File) (bool, error) {
-	if f.key != target.key || f.location.Authority().String() != target.location.Authority().String() {
-		return false, nil
-	}
-	if f.location.fileSystem == target.location.fileSystem {
-		return true, nil
-	}
-
-	var generations [2]int64
-	for i, file := range []*File{f, target} {
-		attrs, err := file.getObjectAttrs()
-		if errors.Is(err, storage.ErrObjectNotExist) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		generations[i] = attrs.Generation
-	}
-	return generations[0] == generations[1], nil
 }
 
 // Delete clears any local temp file, or write buffer from read/writes to the file, then makes
