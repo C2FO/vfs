@@ -109,7 +109,7 @@ CI runs on Linux, macOS, and Windows. Common Windows pitfalls:
 
 #### Pre-commit Hook
 - `.prenup.yaml` configures [prenup](https://github.com/c2fo/prenup) to run tests, `golangci-lint`, and `releasegen validate` on the modules touched by a commit.
-- The `releasegen validate` step can't open a linked git worktree (`repository does not exist`). When committing from a worktree, use `git commit --no-verify`; the CHANGELOG is still validated in CI.
+- The `releasegen validate` task mounts the checkout and the common git directory at their host paths, so it runs from a linked worktree. CI validates the CHANGELOG as well.
 
 #### Code Style
 - Follow standard Go idioms and conventions
@@ -493,6 +493,7 @@ Tests no longer run on pushes to `main`; a pull request must be green before mer
 - The nightly integration schedule runs only on the default branch, so it does not cover `v8`.
 - On `v8`, contrib modules require the placeholder `github.com/c2fo/vfs/v8 v8.0.0` and build against local core through a `replace` directive, because no v8 version has been published yet.
 - Before `v8` merges to `main`, publish a core v8 version (a prerelease is enough), require it in each contrib module, and remove the `replace` directives. `.github/scripts/check-contrib-replace.sh` fails pull requests into `main` that still have one.
+- On `v8`, the CHANGELOG task in `.prenup.yaml` sets `GITHUB_BASE_REF=v8` so the pre-commit hook compares against `origin/v8`. Remove it when `v8` merges to `main`.
 
 ### Required Check Gates
 Matrix jobs fan out into a changing set of checks that can't be listed in branch rulesets. Each matrix workflow ends with a single gate job that rulesets require instead:
