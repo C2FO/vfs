@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- The prenup lint task passes `--allow-parallel-runners`, so a commit that touches several modules no longer fails with `parallel golangci-lint is running` ([#442](https://github.com/C2FO/vfs/issues/442)).
 
 ## [[v7.41.4](https://github.com/C2FO/vfs/releases/tag/v7.41.4)] - 2027-01-01
 ### Fixed
