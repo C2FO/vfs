@@ -653,8 +653,9 @@ func (f *File) MoveToFile(file vfs.File) error {
 }
 
 // Delete deletes the file.
-// If delete.AllVersions option is provided, each version of the file is deleted. NOTE: if soft deletion is enabled,
-// it will mark all versions as soft deleted, and they will be removed by Azure as per soft deletion policy.
+// If delete.AllVersions option is provided, each version of the file is deleted, even if only older versions remain.
+// NOTE: if soft deletion is enabled, it will mark all versions as soft deleted, and they will be removed by Azure as
+// per soft deletion policy.
 // Returns any error returned by the API.
 func (f *File) Delete(opts ...options.DeleteOption) error {
 	if err := f.Close(); err != nil {
@@ -676,7 +677,19 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	}
 
 	if err := client.Delete(f); err != nil {
-		return utils.WrapDeleteError(err)
+		purger, ok := client.(versionPurger)
+		if !allVersions || !ok || !bloberror.HasCode(err, bloberror.BlobNotFound) {
+			return utils.WrapDeleteError(err)
+		}
+		purged, purgeErr := purger.purgeVersions(f)
+		if purgeErr != nil {
+			return utils.WrapDeleteError(purgeErr)
+		}
+		if purged == 0 {
+			// Without a current blob or any older version, the file doesn't exist.
+			return utils.WrapDeleteError(err)
+		}
+		return nil
 	}
 
 	if allVersions {

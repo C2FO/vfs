@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `s3`, `gs`, `azure`: using a new `FileSystem` from several goroutines at once no longer races to create its client. Previously this was a data race, and callers could each end up with a different client.
 
+## [[v7.41.3](https://github.com/C2FO/vfs/releases/tag/v7.41.3)] - 2027-01-01
+### Fixed
+- `gs`, `azure`: `delete.WithAllVersions()` now deletes a file's older versions when its live version is already gone, for example when retrying after an earlier attempt failed part way. Previously it returned a not-found error and left them behind. A file with no versions at all still returns that error.
+
 ## [[v7.41.2](https://github.com/C2FO/vfs/releases/tag/v7.41.2)] - 2027-01-01
 ### Fixed
 - The prenup changelog check mounts the checkout and the shared git directory at their host paths, so `releasegen validate` can open a linked worktree ([#442](https://github.com/C2FO/vfs/issues/442)).

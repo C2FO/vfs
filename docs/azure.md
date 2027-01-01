@@ -426,7 +426,7 @@ CopyToLocation creates a copy of \*File, using the file's current name as the ne
 func (f *File) Delete(opts ...options.DeleteOption) error
 ```
 
-Delete deletes the file. If delete.AllVersions option is provided, each version of the file is deleted. NOTE: if soft deletion is enabled, it will mark all versions as soft deleted, and they will be removed by Azure as per soft deletion policy. Returns any error returned by the API.
+Delete deletes the file. If delete.AllVersions option is provided, each version of the file is deleted, even if only older versions remain. NOTE: if soft deletion is enabled, it will mark all versions as soft deleted, and they will be removed by Azure as per soft deletion policy. Returns any error returned by the API.
 
 <a name="File.Exists"></a>
 ### func \(\*File\) Exists

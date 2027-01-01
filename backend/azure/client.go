@@ -243,30 +243,41 @@ func (a *DefaultClient) Delete(file vfs.File) error {
 // If soft deletion is enabled for blobs in the storage account, each version will be marked for deletion and will be
 // permanently deleted by Azure as per the soft deletion policy.
 func (a *DefaultClient) DeleteAllVersions(file vfs.File) error {
+	_, err := a.purgeVersions(file)
+	return err
+}
+
+// versionPurger is an optional client operation that reports how many versions it deleted. File.Delete needs the count
+// to tell a blob that has only older versions left from one that doesn't exist.
+type versionPurger interface {
+	purgeVersions(file vfs.File) (int, error)
+}
+
+func (a *DefaultClient) purgeVersions(file vfs.File) (int, error) {
 	cli, err := a.newContainerClient(file.Location().Authority().String())
 	if err != nil {
-		return err
+		return 0, err
 	}
 	blobURL := cli.NewBlockBlobClient(utils.RemoveLeadingSlash(file.Path()))
 
 	versions, err := a.getBlobVersions(cli, utils.RemoveLeadingSlash(file.Path()))
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	for _, version := range versions {
 		// Delete a specific version
 		cli, err := blobURL.WithVersionID(*version)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		_, err = cli.Delete(context.Background(), nil)
 		if err != nil {
-			return err
+			return 0, err
 		}
 	}
 
-	return err
+	return len(versions), nil
 }
 
 func (a *DefaultClient) getBlobVersions(cli *container.Client, blobName string) ([]*string, error) {
