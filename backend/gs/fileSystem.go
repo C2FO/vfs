@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"sync"
 
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/option"
@@ -21,6 +22,7 @@ const name = "Google Cloud Storage"
 
 // FileSystem implements vfs.FileSystem for the GCS file system.
 type FileSystem struct {
+	clientMu      sync.Mutex // guards the lazy creation in Client
 	client        *storage.Client
 	ctx           context.Context
 	options       Options
@@ -122,6 +124,9 @@ func (fs *FileSystem) Scheme() string {
 // Client returns the underlying google storage client, creating it, if necessary
 // See Overview for authentication resolution
 func (fs *FileSystem) Client() (*storage.Client, error) {
+	fs.clientMu.Lock()
+	defer fs.clientMu.Unlock()
+
 	if fs.client == nil {
 		gsClientOpts, err := parseClientOptions(fs.ctx, fs.options)
 		if err != nil {

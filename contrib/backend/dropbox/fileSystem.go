@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path"
+	"sync"
 
 	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox"
 	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox/files"
@@ -28,8 +29,9 @@ var (
 
 // FileSystem implements vfs.FileSystem for Dropbox.
 type FileSystem struct {
-	client  Client
-	options Options
+	clientMu sync.Mutex // guards the lazy creation in Client
+	client   Client
+	options  Options
 }
 
 // NewFileSystem initializer for FileSystem struct.
@@ -115,6 +117,9 @@ func (fs *FileSystem) Scheme() string {
 
 // Client returns the underlying Dropbox client, creating it if necessary.
 func (fs *FileSystem) Client() (Client, error) {
+	fs.clientMu.Lock()
+	defer fs.clientMu.Unlock()
+
 	if fs.client == nil {
 		token := fs.options.AccessToken
 

@@ -3,6 +3,7 @@ package azure
 import (
 	"errors"
 	"path"
+	"sync"
 
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend"
@@ -24,8 +25,9 @@ var (
 
 // FileSystem implements the vfs.FileSystem interface for Azure Blob Storage
 type FileSystem struct {
-	options *Options
-	client  Client
+	clientMu sync.Mutex // guards the lazy creation in Client
+	options  *Options
+	client   Client
 }
 
 // NewFileSystem creates a new default FileSystem.  Options are initialized from environment variables by NewOptions
@@ -74,6 +76,9 @@ func (fs *FileSystem) WithClient(client Client) *FileSystem {
 
 // Client returns a Client to perform operations against Azure Blob Storage
 func (fs *FileSystem) Client() (Client, error) {
+	fs.clientMu.Lock()
+	defer fs.clientMu.Unlock()
+
 	if fs.client == nil {
 		client, err := NewClient(fs.options)
 		if err != nil {

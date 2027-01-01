@@ -3,6 +3,7 @@ package gs
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"cloud.google.com/go/storage"
@@ -303,4 +304,23 @@ func (s *fileSystemSuite) TestNewFileSystem() {
 	newFS = NewFileSystem(WithClient(client))
 	s.NotNil(newFS, "Should return a new fileSystem for gs")
 	s.Equal(client, newFS.client, "Should set client to azureMock")
+}
+
+func (s *fileSystemSuite) TestClient_concurrentFirstUse() {
+	fs := &FileSystem{clientCreator: &mockClientCreator{}, ctx: s.T().Context()}
+	clients := make([]*storage.Client, 10)
+
+	var wg sync.WaitGroup
+	for i := range clients {
+		wg.Go(func() {
+			client, err := fs.Client()
+			s.NoError(err)
+			clients[i] = client
+		})
+	}
+	wg.Wait()
+
+	for _, client := range clients {
+		s.Same(clients[0], client, "every caller should share one client")
+	}
 }
