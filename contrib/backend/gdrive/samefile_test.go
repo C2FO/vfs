@@ -97,7 +97,5 @@ func (s *FileFakeDriveTestSuite) TestUnsavedNewFileOntoItself() {
 	s.Require().NoError(err)
 	s.Require().NoError(source.MoveToFile(s.file(newTestFS(s.T(), s.drive), "/dir/new.txt")))
 
-	got, err := io.ReadAll(s.file(newTestFS(s.T(), s.drive), "/dir/new.txt"))
-	s.Require().NoError(err)
-	s.Equal("new", string(got))
+	s.requireContent(newTestFS(s.T(), s.drive), "/dir/new.txt", "new")
 }

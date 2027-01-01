@@ -2,6 +2,8 @@ package s3
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
@@ -14,8 +16,18 @@ type optionsTestSuite struct {
 	suite.Suite
 }
 
+// SetupTest hides the AWS settings of the machine running the tests. The rest of the environment is kept, because Windows
+// can't open sockets without SystemRoot. Setenv restores each variable when the test ends.
 func (o *optionsTestSuite) SetupTest() {
-	os.Clearenv()
+	for _, kv := range os.Environ() {
+		if key, _, _ := strings.Cut(kv, "="); strings.HasPrefix(key, "AWS_") {
+			o.T().Setenv(key, "")
+			o.Require().NoError(os.Unsetenv(key))
+		}
+	}
+	none := filepath.Join(o.T().TempDir(), "none")
+	o.T().Setenv("AWS_CONFIG_FILE", none)
+	o.T().Setenv("AWS_SHARED_CREDENTIALS_FILE", none)
 }
 
 func (o *optionsTestSuite) TestGetClient() {

@@ -142,6 +142,7 @@ func (s *FakeServerTestSuite) TestMoveToOwnLocation() {
 		s.Require().NoError(err)
 		_, err = source.MoveToLocation(s.file(s.client, "/base/a.txt").Location())
 		s.Require().ErrorIs(err, vfs.ErrCopyToNotPossible)
+		s.Require().NoError(source.Close())
 	})
 
 	s.requireContent("/base/a.txt", "content")

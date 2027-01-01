@@ -133,8 +133,10 @@ func (s *SameFileTestSuite) TestUnsavedNewFileOntoItself() {
 	s.Require().NoError(err)
 	s.Require().NoError(source.MoveToFile(s.file(newFakeGraphFS(s.T(), s.graph), "/dir/new.txt")))
 
-	got, err := io.ReadAll(s.file(s.fs, "/dir/new.txt"))
+	saved := s.file(s.fs, "/dir/new.txt")
+	got, err := io.ReadAll(saved)
 	s.Require().NoError(err)
+	s.Require().NoError(saved.Close())
 	s.Equal("new", string(got))
 }
 
