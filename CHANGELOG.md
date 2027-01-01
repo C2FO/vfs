@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [[v7.41.3](https://github.com/C2FO/vfs/releases/tag/v7.41.3)] - 2027-01-01
 ### Fixed
 - `gs`, `azure`: `delete.WithAllVersions()` now deletes a file's older versions when its live version is already gone, for example when retrying after an earlier attempt failed part way. Previously it returned a not-found error and left them behind. A file with no versions at all still returns that error.
 
