@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -111,6 +112,25 @@ func (ts *fileSystemTestSuite) TestClient() {
 	ts.Require().NoError(err, "no error")
 	ts.NotNil(client, "client was set")
 	ts.NotNil(s3fs.client, "client was set")
+}
+
+func (ts *fileSystemTestSuite) TestClient_concurrentFirstUse() {
+	fs := NewFileSystem(WithOptions(Options{Region: "us-east-1"}))
+	clients := make([]Client, 10)
+
+	var wg sync.WaitGroup
+	for i := range clients {
+		wg.Go(func() {
+			client, err := fs.Client()
+			ts.NoError(err)
+			clients[i] = client
+		})
+	}
+	wg.Wait()
+
+	for _, client := range clients {
+		ts.Same(clients[0], client, "every caller should share one client")
+	}
 }
 
 func (ts *fileSystemTestSuite) TestWithClientOption_nilClient() {
