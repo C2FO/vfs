@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [[contrib/backend/dropbox/v1.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.1)] - 2027-01-01
 ### Fixed
 - Using a new `FileSystem` from several goroutines at once no longer races to create its client. Previously this was a data race, and callers could each end up with a different client.
 
