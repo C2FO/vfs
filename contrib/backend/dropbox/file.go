@@ -652,6 +652,20 @@ func (f *File) CopyToFile(targetFile vfs.File) error {
 			return utils.WrapCopyToFileError(err)
 		}
 		if exists {
+			// Deleting the target would delete the source too.
+			if f.isSameFile(tf) {
+				return nil
+			}
+
+			// Without a source to copy, the target would be deleted for nothing.
+			sourceExists, err := f.Exists()
+			if err != nil {
+				return utils.WrapCopyToFileError(err)
+			}
+			if !sourceExists {
+				return utils.WrapCopyToFileError(iofs.ErrNotExist)
+			}
+
 			if err := tf.Delete(); err != nil {
 				return utils.WrapCopyToFileError(err)
 			}
@@ -677,6 +691,11 @@ func (f *File) CopyToFile(targetFile vfs.File) error {
 	}
 
 	return nil
+}
+
+// isSameFile reports whether both handles name the same Dropbox file. Dropbox paths are case-insensitive.
+func (f *File) isSameFile(other *File) bool {
+	return f.location.fileSystem == other.location.fileSystem && strings.EqualFold(f.path, other.path)
 }
 
 // CopyToLocation copies the file to the target location.
@@ -743,6 +762,11 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 	newFile, err := f.CopyToLocation(location)
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
+	}
+
+	// The file is already where it was asked to go, so deleting the source would delete the result.
+	if nf, ok := newFile.(*File); ok && f.isSameFile(nf) {
+		return newFile, nil
 	}
 
 	if err := f.Delete(); err != nil {
