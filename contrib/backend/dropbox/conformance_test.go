@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	iofs "io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -381,6 +382,23 @@ func (s *FakeServerTestSuite) TestDeleteNeverRemovesFolder() {
 		s.Require().NoError(err)
 		s.Require().ErrorIs(src.CopyToFile(target), errIsFolder)
 		s.requireExists("/base/reports/a.txt")
+	})
+
+	s.Run("moving the folder to a location", func() {
+		src, err := loc.NewFile("reports")
+		s.Require().NoError(err)
+		target, err := fs.NewLocation("", "/archive/")
+		s.Require().NoError(err)
+
+		_, err = src.MoveToLocation(target)
+		s.Require().ErrorIs(err, errIsFolder)
+		s.requireExists("/base/reports/a.txt")
+		_, err = s.client.GetMetadata(files.NewGetMetadataArg("/archive/reports"))
+		s.Require().Error(err, "nothing may be left at the destination")
+	})
+
+	s.Run("a missing file", func() {
+		s.Require().ErrorIs(loc.DeleteFile("missing.txt"), iofs.ErrNotExist)
 	})
 
 	s.Run("a file is still deleted", func() {

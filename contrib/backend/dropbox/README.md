@@ -442,7 +442,7 @@ file, _ := fs.NewFile("", "/large-file.bin")
 
 **Limitation**: Dropbox uses one API call to delete files and folders, and deleting a folder deletes everything in it.
 
-**Impact**: `Delete()` and `DeleteFile()` look up the path first, which costs one extra request. They return an error and delete nothing if the path names a folder, or if the file is changed by someone else before the delete arrives.
+**Impact**: `Delete()` and `DeleteFile()` look up the path first, which costs one extra request. They return an error and delete nothing if the path names a folder, or if the file is changed by someone else before the delete arrives. `MoveToLocation()` within Dropbox checks the source in the same way.
 
 **Workaround**: None needed.
 

@@ -3,6 +3,7 @@ package dropbox
 import (
 	"errors"
 	"io"
+	iofs "io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -299,14 +300,42 @@ func (s *FileTestSuite) TestDelete() {
 		s.Require().ErrorIs(s.file.Delete(), errIsFolder)
 	})
 
+	s.Run("Error - file has no revision", func() {
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{}, nil).
+			Once()
+
+		// No DeleteV2 expectation: without a revision the delete would be unconditional.
+		s.Require().ErrorIs(s.file.Delete(), errNoRevision)
+	})
+
+	s.Run("Error - file disappears before the delete", func() {
+		gone := errors.New("path_lookup/not_found/.")
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
+			DeleteV2(mock.Anything).
+			Return(nil, gone).
+			Once()
+
+		err := s.file.Delete()
+		s.Require().ErrorIs(err, iofs.ErrNotExist)
+		s.Require().ErrorIs(err, gone)
+	})
+
 	s.Run("Error - metadata request fails", func() {
-		boom := errors.New("path/not_found")
+		boom := errors.New("internal server error")
 		s.mockClient.EXPECT().
 			GetMetadata(mock.Anything).
 			Return(nil, boom).
 			Once()
 
-		s.Require().ErrorIs(s.file.Delete(), boom)
+		err := s.file.Delete()
+		s.Require().ErrorIs(err, boom)
+		s.Require().NotErrorIs(err, iofs.ErrNotExist)
 	})
 }
 
@@ -888,6 +917,12 @@ func (s *FileTestSuite) TestMoveToLocation() {
 			path:       "/target/path/",
 		}
 
+		// Mock for the source check
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+
 		// Mock for CopyToFile internals
 		s.mockClient.EXPECT().
 			GetMetadata(mock.Anything).
@@ -1130,6 +1165,12 @@ func (s *FileTestSuite) TestMoveToLocationDeleteError() {
 			fileSystem: s.fs,
 			path:       "/target/path/",
 		}
+
+		// Mock for the source check
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
 
 		// Mock for CopyToFile
 		s.mockClient.EXPECT().

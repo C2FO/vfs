@@ -6,7 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- `File.Delete` and `Location.DeleteFile` no longer delete a folder and everything in it when the path names a folder. They return an error and delete nothing. Copying a file onto a path that names a folder no longer deletes that folder either. A delete also fails if the file is changed by someone else while it is being deleted. Each delete now makes one extra request ([#449](https://github.com/C2FO/vfs/issues/449)).
+- `File.Delete` and `Location.DeleteFile` no longer delete a folder and everything in it when the path names a folder. They return an error and delete nothing. Copying a file onto a path that names a folder no longer deletes that folder either. A delete also fails if the file is changed by someone else while it is being deleted. `MoveToLocation` within Dropbox also returns an error for a folder, before copying anything; use `MoveToFile` to move a folder. Each delete now makes one extra request ([#449](https://github.com/C2FO/vfs/issues/449)).
+- Deleting a file that does not exist now returns an error that matches `fs.ErrNotExist`.
 
 ## [[contrib/backend/dropbox/v1.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.1)] - 2027-01-01
 ### Fixed
