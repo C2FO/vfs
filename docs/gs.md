@@ -391,7 +391,7 @@ CopyToLocation creates a copy of \*File, using the file's current name as the ne
 func (f *File) Delete(opts ...options.DeleteOption) error
 ```
 
-Delete clears any local temp file, or write buffer from read/writes to the file, then makes a DeleteObject call to GCS for the file. If delete.AllVersions option is provided, DeleteObject call is made to GCS for each version of the file. Returns any error returned by the API.
+Delete clears any local temp file, or write buffer from read/writes to the file, then makes a DeleteObject call to GCS for the file. If delete.AllVersions option is provided, DeleteObject call is made to GCS for each version of the file, even if only noncurrent versions remain. Returns any error returned by the API.
 
 <a name="File.Exists"></a>
 ### func \(\*File\) Exists

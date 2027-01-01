@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/c2fo/vfs/v7/backend/azure/types"
+	"github.com/c2fo/vfs/v7/options/delete"
 )
 
 func TestNewClient(t *testing.T) {
@@ -341,6 +343,76 @@ func TestDefaultClient_DeleteAllVersions_Paging(t *testing.T) {
 	require.NoError(t, client.DeleteAllVersions(f))
 	assert.Equal(t, []string{"", "two"}, listed)
 	assert.Equal(t, []string{"1", "2"}, deletedVersions)
+}
+
+func TestFile_DeleteAllVersionsWithoutLiveBlob(t *testing.T) {
+	const twoVersions = `<Blob><Name>test.txt</Name><VersionId>1</VersionId></Blob>
+		<Blob><Name>test.txt</Name><VersionId>2</VersionId></Blob>`
+
+	tests := []struct {
+		name            string
+		liveErrorCode   bloberror.Code
+		liveStatus      int
+		blobs           string
+		expectedDeleted []string
+		expectedCode    bloberror.Code
+	}{
+		{
+			name:            "older versions remain",
+			liveErrorCode:   bloberror.BlobNotFound,
+			liveStatus:      http.StatusNotFound,
+			blobs:           twoVersions,
+			expectedDeleted: []string{"1", "2"},
+		},
+		{
+			name:          "nothing remains",
+			liveErrorCode: bloberror.BlobNotFound,
+			liveStatus:    http.StatusNotFound,
+			expectedCode:  bloberror.BlobNotFound,
+		},
+		{
+			name:          "container does not exist",
+			liveErrorCode: bloberror.ContainerNotFound,
+			liveStatus:    http.StatusNotFound,
+			blobs:         twoVersions,
+			expectedCode:  bloberror.ContainerNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var deleted []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch version := r.URL.Query().Get("versionid"); {
+				case r.Method == http.MethodGet:
+					_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?>
+						<EnumerationResults><Blobs>` + tt.blobs + `</Blobs></EnumerationResults>`))
+				case r.Method == http.MethodDelete && version == "":
+					w.Header().Set("x-ms-error-code", string(tt.liveErrorCode))
+					w.WriteHeader(tt.liveStatus)
+				case r.Method == http.MethodDelete:
+					deleted = append(deleted, version)
+					w.WriteHeader(http.StatusAccepted)
+				default:
+					w.WriteHeader(http.StatusMethodNotAllowed)
+				}
+			}))
+			defer server.Close()
+
+			fs := NewFileSystem(WithClient(&DefaultClient{serviceURL: mustParseURL(server.URL)}))
+			f, err := fs.NewFile("test-container", "/test.txt")
+			require.NoError(t, err)
+
+			err = f.Delete(delete.WithAllVersions())
+			if tt.expectedCode != "" {
+				require.Error(t, err)
+				assert.True(t, bloberror.HasCode(err, tt.expectedCode), "unexpected error: %v", err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.expectedDeleted, deleted)
+		})
+	}
 }
 
 func TestDefaultClient_UploadStream_SinglePut(t *testing.T) {

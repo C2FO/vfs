@@ -593,7 +593,8 @@ func (f *File) MoveToFile(file vfs.File) error {
 
 // Delete clears any local temp file, or write buffer from read/writes to the file, then makes
 // a DeleteObject call to GCS for the file. If delete.AllVersions option is provided,
-// DeleteObject call is made to GCS for each version of the file. Returns any error returned by the API.
+// DeleteObject call is made to GCS for each version of the file, even if only noncurrent versions remain.
+// Returns any error returned by the API.
 func (f *File) Delete(opts ...options.DeleteOption) error {
 	if err := f.Close(); err != nil {
 		return utils.WrapDeleteError(err)
@@ -612,15 +613,19 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	if err != nil {
 		return utils.WrapDeleteError(err)
 	}
-	err = handle.Delete(f.location.fileSystem.ctx)
-	if err != nil {
-		return utils.WrapDeleteError(err)
+	liveErr := handle.Delete(f.location.fileSystem.ctx)
+	if liveErr != nil && (!allVersions || !errors.Is(liveErr, storage.ErrObjectNotExist)) {
+		return utils.WrapDeleteError(liveErr)
 	}
 
 	if allVersions {
 		handles, err := f.getObjectGenerationHandles()
 		if err != nil {
 			return utils.WrapDeleteError(err)
+		}
+		if len(handles) == 0 {
+			// Without a live object or any noncurrent version, the file doesn't exist.
+			return utils.WrapDeleteError(liveErr)
 		}
 		for _, handle := range handles {
 			err := handle.Delete(f.location.fileSystem.ctx)
