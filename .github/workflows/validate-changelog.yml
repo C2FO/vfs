@@ -32,3 +32,6 @@ jobs:
             -v "$(pwd):/workspace" \
             ghcr.io/c2fo/releasegen:v1 \
             validate --repo-root /workspace
+
+      - name: Test release version guard
+        run: .github/scripts/validate-release-version-test.sh

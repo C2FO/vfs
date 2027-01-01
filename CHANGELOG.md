@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The release workflow now rejects final versions dispatched from the `v8` branch, which must remain prereleases ([#441](https://github.com/C2FO/vfs/issues/441)).
+
 ## [[v7.42.0](https://github.com/C2FO/vfs/releases/tag/v7.42.0)] - 2027-01-01
 ### Added
 - `azure`: `BlobProperties` includes the blob's `ETag` ([#454](https://github.com/C2FO/vfs/issues/454)).
