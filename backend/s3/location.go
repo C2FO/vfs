@@ -21,7 +21,8 @@ var (
 	errLocationRequired = errors.New("non-nil s3.Location pointer is required")
 	errPathRequired     = errors.New("non-empty string for path is required")
 
-	errTruncatedWithoutToken = errors.New("s3 returned a truncated listing without a continuation token")
+	errTruncatedWithoutToken  = errors.New("s3 returned a truncated listing without a continuation token")
+	errTruncatedWithoutMarker = errors.New("s3 returned a truncated version listing without advancing its markers")
 )
 
 // Location implements the vfs.Location interface specific to S3 fs.
