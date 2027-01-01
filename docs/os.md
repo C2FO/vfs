@@ -198,7 +198,7 @@ Location returns the underlying os.Location.
 func (f *File) MoveToFile(file vfs.File) error
 ```
 
-MoveToFile move a file. It accepts a target vfs.File and returns an error, if any.
+MoveToFile move a file. It accepts a target vfs.File and returns an error, if any. Moving a file onto itself leaves it as it is.
 
 <a name="File.MoveToLocation"></a>
 ### func \(\*File\) MoveToLocation

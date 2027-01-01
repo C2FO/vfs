@@ -12,6 +12,7 @@ import (
 
 	"github.com/c2fo/vfs/v7"
 	"github.com/c2fo/vfs/v7/backend"
+	"github.com/c2fo/vfs/v7/backend/internal/samefile"
 	"github.com/c2fo/vfs/v7/options"
 	"github.com/c2fo/vfs/v7/utils"
 )
@@ -83,14 +84,19 @@ func (f *File) Close() error {
 		}
 	}
 
+	f.discard()
+
+	return nil
+}
+
+// discard resets the handle as if it had been closed, dropping any write that has not been committed.
+func (f *File) discard() {
 	f.seekCalled = false
 	f.readCalled = false
 	f.readWriteSeeker = nil
 	f.writeMode = none
 	f.isOpen = false
 	f.cursor = 0
-
-	return nil
 }
 
 // Read implements the io.Reader interface.  Returns number of bytes read and potential errors
@@ -333,12 +339,7 @@ func (f *File) CopyToFile(target vfs.File) (err error) {
 	if memTarget, ok := target.(*File); ok {
 		// Reset any open-handle cursor/mode state so Write enters truncate mode and Close
 		// replaces memFile.contents atomically without exposing an empty slice mid-copy.
-		memTarget.seekCalled = false
-		memTarget.readCalled = false
-		memTarget.readWriteSeeker = nil
-		memTarget.writeMode = none
-		memTarget.isOpen = false
-		memTarget.cursor = 0
+		memTarget.discard()
 	}
 
 	if err := writeContents(target, contents); err != nil {
@@ -377,7 +378,7 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 }
 
 // MoveToFile creates a newFile, and moves it to "file".
-// The receiver is always deleted (since it's being "moved")
+// The receiver is deleted (since it's being "moved"), unless "file" is the same file, which is left as it is.
 func (f *File) MoveToFile(file vfs.File) error {
 	if f == nil {
 		return errNilReference
@@ -389,11 +390,31 @@ func (f *File) MoveToFile(file vfs.File) error {
 		}
 		return fs.ErrNotExist
 	}
+
+	if target, ok := file.(*File); ok && f.isSameFile(target) {
+		if target != f {
+			target.discard()
+		}
+		if err := samefile.Keep(f, target); err != nil {
+			return utils.WrapMoveToFileError(err)
+		}
+		return nil
+	}
+
 	if err := f.CopyToFile(file); err != nil {
 		return utils.WrapMoveToFileError(err)
 	}
 
 	return f.Delete()
+}
+
+// isSameFile reports whether both handles name the same file. Every FileSystem has its own storage, so the same path on
+// another FileSystem is a different file.
+func (f *File) isSameFile(target *File) bool {
+	return target != nil &&
+		f.memFile.location.fileSystem == target.memFile.location.fileSystem &&
+		f.Location().Authority().String() == target.Location().Authority().String() &&
+		f.Path() == target.Path()
 }
 
 // Delete removes the file from the FileSystem. Sets it path in the fsMap to nil,
