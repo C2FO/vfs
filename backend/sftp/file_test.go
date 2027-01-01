@@ -664,9 +664,126 @@ func (ts *fileTestSuite) TestMoveToFile_fileExists() {
 	targetClient.EXPECT().Stat(targetFile.path).Return(targetFileInfo, nil).Once()
 	targetClient.EXPECT().Remove(targetFile.path).Return(nil).Once()
 
+	// the source is checked before the target is removed
+	sourceFileInfo := mocks.NewFileInfo(ts.T())
+	sourceFileInfo.EXPECT().Size().Return(4).Once()
+	sourceClient.EXPECT().Stat(sourceFile.path).Return(sourceFileInfo, nil).Once()
+
 	// run tests
 	err = sourceFile.MoveToFile(targetFile)
 	ts.Require().NoError(err, "Error shouldn't be returned from successful call to CopyToFile")
+}
+
+// newMockFile returns a file on host1.com backed by client.
+func (ts *fileTestSuite) newMockFile(client Client, auth, filePath string) *File {
+	a, err := authority.NewAuthority(auth)
+	ts.Require().NoError(err)
+	return &File{
+		location: &Location{fileSystem: &FileSystem{sftpclient: client}, authority: a},
+		path:     filePath,
+	}
+}
+
+func (ts *fileTestSuite) TestMoveToFile_missingSourceKeepsTarget() {
+	sourceClient := mocks.NewClient(ts.T())
+	sourceClient.EXPECT().Stat("/some/path.txt").Return(nil, os.ErrNotExist).Once()
+	source := ts.newMockFile(sourceClient, "user@host1.com:22", "/some/path.txt")
+
+	// no Remove is expected, so deleting the target fails the test
+	targetInfo := mocks.NewFileInfo(ts.T())
+	targetInfo.EXPECT().IsDir().Return(true).Once()
+	targetClient := mocks.NewClient(ts.T())
+	targetClient.EXPECT().Stat(mock.Anything).Return(targetInfo, nil).Twice()
+	target := ts.newMockFile(targetClient, "user@host1.com:22", "/some/other/path.txt")
+
+	ts.Require().ErrorIs(source.MoveToFile(target), os.ErrNotExist)
+}
+
+// TestOntoItselfAfterWrite checks the cursor of a handle that has only been written to, which Seek would lose.
+func (ts *fileTestSuite) TestOntoItselfAfterWrite() {
+	operations := map[string]func(source, target vfs.File) error{
+		"copy": func(source, target vfs.File) error { return source.CopyToFile(target) },
+		"move": func(source, target vfs.File) error { return source.MoveToFile(target) },
+	}
+	for name, operation := range operations {
+		ts.Run(name, func() {
+			handle := mocks.NewReadWriteSeekCloser(ts.T())
+			handle.EXPECT().Write([]byte("abc")).Return(3, nil).Once()
+			handle.EXPECT().Seek(int64(0), io.SeekCurrent).Return(3, nil).Once()
+			handle.EXPECT().Close().Return(nil).Once()
+			client := mocks.NewClient(ts.T())
+			client.EXPECT().MkdirAll("/some").Return(nil).Once()
+
+			source := ts.newMockFile(client, "user@host1.com:22", "/some/path.txt")
+			source.opener = func(Client, string, int) (ReadWriteSeekCloser, error) { return handle, nil }
+			_, err := source.Write([]byte("abc"))
+			ts.Require().NoError(err)
+
+			target := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
+			ts.Require().ErrorIs(operation(source, target), vfs.ErrCopyToNotPossible)
+		})
+	}
+
+	ts.Run("failed cursor check", func() {
+		errSeek := errors.New("seek failed")
+		handle := mocks.NewReadWriteSeekCloser(ts.T())
+		handle.EXPECT().Seek(int64(0), io.SeekCurrent).Return(0, errSeek).Once()
+		handle.EXPECT().Close().Return(nil).Once()
+		source := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
+		source.sftpfile = handle
+		ts.Require().ErrorIs(source.MoveToFile(ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")), errSeek)
+	})
+}
+
+// TestPartlyReadSource copies and moves between two logins, where the source can't just be renamed.
+func (ts *fileTestSuite) TestPartlyReadSource() {
+	operations := map[string]func(source, target vfs.File) error{
+		"copy": func(source, target vfs.File) error { return source.CopyToFile(target) },
+		"move": func(source, target vfs.File) error { return source.MoveToFile(target) },
+	}
+	for name, operation := range operations {
+		ts.Run(name, func() {
+			handle := mocks.NewReadWriteSeekCloser(ts.T())
+			handle.EXPECT().Read(mock.Anything).Return(4, nil).Once()
+			handle.EXPECT().Seek(int64(0), io.SeekCurrent).Return(4, nil).Once()
+			handle.EXPECT().Close().Return(nil).Once()
+			source := ts.newMockFile(mocks.NewClient(ts.T()), "user@host1.com:22", "/some/path.txt")
+			source.opener = func(Client, string, int) (ReadWriteSeekCloser, error) { return handle, nil }
+			_, err := source.Read(make([]byte, 4))
+			ts.Require().NoError(err)
+
+			// the mocks fail the test if the target is opened or the source removed
+			target := ts.newMockFile(mocks.NewClient(ts.T()), "user@host1.com:22", "/some/path.txt")
+			target.location.fileSystem.options.Username = "other"
+			ts.Require().ErrorIs(operation(source, target), vfs.ErrCopyToNotPossible)
+		})
+	}
+}
+
+func (ts *fileTestSuite) TestIsSameFile() {
+	source := ts.newMockFile(nil, "user@host1.com:22", "/some/path.txt")
+	tests := []struct {
+		name, authority, path string
+		username              string // Options.Username
+		expected              bool
+	}{
+		{name: "host in another letter case", authority: "user@HOST1.com:22", path: "/some/path.txt", expected: true},
+		{name: "default port", authority: "user@host1.com", path: "/some/path.txt", expected: true},
+		{name: "user from options", authority: "host1.com:22", path: "/some/path.txt", username: "user", expected: true},
+		{name: "options override the user", authority: "user@host1.com:22", path: "/some/path.txt", username: "other"},
+		{name: "same file", authority: "user@host1.com:22", path: "/some/path.txt", expected: true},
+		{name: "different path", authority: "user@host1.com:22", path: "/other/path.txt"},
+		{name: "different user", authority: "other@host1.com:22", path: "/some/path.txt"},
+		{name: "different host", authority: "user@host2.com:22", path: "/some/path.txt"},
+		{name: "different port", authority: "user@host1.com:2222", path: "/some/path.txt"},
+	}
+	for _, tt := range tests {
+		ts.Run(tt.name, func() {
+			target := ts.newMockFile(nil, tt.authority, tt.path)
+			target.location.fileSystem.options.Username = tt.username
+			ts.Equal(tt.expected, source.isSameFile(target))
+		})
+	}
 }
 
 func (ts *fileTestSuite) TestMoveToLocation() {

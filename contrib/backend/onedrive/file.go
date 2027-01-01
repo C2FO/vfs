@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	iofs "io/fs"
 	"os"
 	"path"
 	"strings"
@@ -296,10 +297,17 @@ func (f *File) CopyToLocation(location vfs.Location) (vfs.File, error) {
 	return newFile, nil
 }
 
-// MoveToFile moves the file to the target file.
+// MoveToFile moves the file to the target file. Moving a file onto itself leaves it as it is, and a target that differs only
+// in letter case renames it.
 func (f *File) MoveToFile(targetFile vfs.File) error {
 	if f.cursorPos != 0 {
 		return vfs.ErrCopyToNotPossible
+	}
+
+	if tf, ok := targetFile.(*File); ok {
+		if kept, err := f.keepIfSame(tf); kept || err != nil {
+			return utils.WrapMoveToFileError(err)
+		}
 	}
 
 	if tf, ok := f.nativeTarget(targetFile); ok {
@@ -342,6 +350,85 @@ func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
 	}
 
 	return newFile, nil
+}
+
+// changeCase renames f to target's path, which differs only in letter case. Both paths name the same file, so unlike other
+// moves this must not fall back to copying and deleting.
+func (f *File) changeCase(target *File) error {
+	if err := f.closeBoth(target); err != nil {
+		return err
+	}
+	client, err := f.location.fileSystem.Client()
+	if err != nil {
+		return err
+	}
+	_, err = client.Move(context.Background(), f.oneDrivePath(), target.location.oneDrivePath(), target.Name())
+	return err
+}
+
+// keepIfSame completes a move of f onto target, and returns true, when both name the same file. The file is left as it is,
+// apart from taking on target's letter case, a write that target has not uploaded is discarded, and both handles are closed.
+func (f *File) keepIfSame(target *File) (bool, error) {
+	// Across file systems the uploaded files are compared, so a write that f has not uploaded must be saved first.
+	if strings.EqualFold(f.path, target.path) && f.location.fileSystem != target.location.fileSystem {
+		if err := f.Close(); err != nil {
+			return false, errors.Join(err, target.reset())
+		}
+	}
+
+	same, err := f.isSameFile(target)
+	if err != nil {
+		return false, errors.Join(err, f.closeBoth(target))
+	}
+	if !same {
+		return false, nil
+	}
+	if f.path != target.path {
+		return true, f.changeCase(target)
+	}
+
+	if err := f.closeBoth(target); err != nil {
+		return true, err
+	}
+	item, err := f.getItem()
+	if errors.Is(err, ErrNotFound) || err == nil && item.IsFolder {
+		return true, fmt.Errorf("%w: %w", iofs.ErrNotExist, ErrNotFound)
+	}
+	return true, err
+}
+
+// closeBoth discards any write that target has not uploaded, then closes f.
+func (f *File) closeBoth(target *File) error {
+	var targetErr error
+	if target != f {
+		targetErr = target.reset()
+	}
+	return errors.Join(targetErr, f.Close())
+}
+
+// isSameFile reports whether both handles name the same file. OneDrive paths are
+// case-insensitive. Two file systems may use different drives, so across them the items are compared.
+func (f *File) isSameFile(target *File) (bool, error) {
+	if !strings.EqualFold(f.path, target.path) {
+		return false, nil
+	}
+	if f.location.fileSystem == target.location.fileSystem {
+		return true, nil
+	}
+
+	var found [2]*DriveItem
+	for i, file := range []*File{f, target} {
+		item, err := file.getItem()
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return false, nil
+			}
+			return false, err
+		}
+		found[i] = item
+	}
+	return found[0].ID != "" && found[0].ID == found[1].ID && found[0].Size == found[1].Size &&
+		found[0].LastModified.Equal(found[1].LastModified), nil
 }
 
 // nativeTarget returns the target as a *File when a server-side copy or move is possible: same

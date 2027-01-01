@@ -16,12 +16,20 @@ type BlobProperties struct {
 
 	// Metadata holds the Azure metadata
 	Metadata map[string]*string
+
+	// ETag identifies the blob's current version. It is empty if the client doesn't provide it.
+	ETag string
 }
 
 // NewBlobProperties creates a new BlobProperties from an azblob.BlobGetPropertiesResponse
 func NewBlobProperties(azureProps blob.GetPropertiesResponse) *BlobProperties {
 	lastModified := azureProps.LastModified
+	var etag string
+	if azureProps.ETag != nil {
+		etag = string(*azureProps.ETag)
+	}
 	return &BlobProperties{
+		ETag:         etag,
 		LastModified: lastModified,
 		Metadata:     azureProps.Metadata,
 		Size:         azureProps.ContentLength,

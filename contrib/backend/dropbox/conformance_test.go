@@ -473,6 +473,20 @@ func (s *FakeServerTestSuite) TestCopyKeepsFiles() {
 			},
 		},
 		{
+			name: "move onto itself",
+			operation: func(fs *FileSystem) error {
+				src, err := fs.NewFile("", "/base/a.txt")
+				if err != nil {
+					return err
+				}
+				dst, err := fs.NewFile("", "/base/a.txt")
+				if err != nil {
+					return err
+				}
+				return src.MoveToFile(dst)
+			},
+		},
+		{
 			name: "copy a missing file onto an existing one",
 			operation: func(fs *FileSystem) error {
 				return copyFile(fs, "/base/missing.txt", "/base/a.txt")
