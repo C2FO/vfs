@@ -277,8 +277,8 @@ func TestDefaultClient_DeleteAllVersions(t *testing.T) {
             <Blobs>
                 <Blob><Name>test.txt</Name><VersionId>1</VersionId></Blob>
                 <Blob><Name>test.txt</Name><VersionId>2</VersionId></Blob>
-                <Blob><Name>test.txt.bak</Name><VersionId>3</VersionId></Blob>
                 <Blob><Name>test.txt</Name></Blob>
+                <Blob><Name>test.txt.bak</Name><VersionId>3</VersionId></Blob>
                 <Blob><Name>test.txt/child</Name><VersionId>4</VersionId></Blob>
                 <Blob><Name>test.txt2</Name><VersionId>5</VersionId></Blob>
             </Blobs>
@@ -307,6 +307,40 @@ func TestDefaultClient_DeleteAllVersions(t *testing.T) {
 	for _, path := range deletedPaths {
 		assert.Equal(t, "/test-container/test.txt", path)
 	}
+}
+
+func TestDefaultClient_DeleteAllVersions_Paging(t *testing.T) {
+	// Pages by marker: the second page already lists another blob, so the third is never needed.
+	pages := map[string]string{
+		"": `<Blob><Name>test.txt</Name><VersionId>1</VersionId></Blob></Blobs><NextMarker>two</NextMarker>`,
+		"two": `<Blob><Name>test.txt</Name><VersionId>2</VersionId></Blob>
+			<Blob><Name>test.txt.bak</Name><VersionId>3</VersionId></Blob></Blobs><NextMarker>three</NextMarker>`,
+	}
+	var listed, deletedVersions []string
+	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deletedVersions = append(deletedVersions, r.URL.Query().Get("versionid"))
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		marker := r.URL.Query().Get("marker")
+		listed = append(listed, marker)
+		page, ok := pages[marker]
+		if !ok {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><EnumerationResults><Blobs>` + page + `</EnumerationResults>`))
+	}))
+	defer mockServer.Close()
+
+	client := &DefaultClient{serviceURL: mustParseURL(mockServer.URL)}
+	f, err := NewFileSystem().NewFile("test-container", "/test.txt")
+	require.NoError(t, err)
+
+	require.NoError(t, client.DeleteAllVersions(f))
+	assert.Equal(t, []string{"", "two"}, listed)
+	assert.Equal(t, []string{"1", "2"}, deletedVersions)
 }
 
 func TestDefaultClient_UploadStream_SinglePut(t *testing.T) {

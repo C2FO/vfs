@@ -593,7 +593,9 @@ func (f *File) String() string {
 /*
 Private helper functions
 */
-// getAllObjectVersionIDs returns the IDs of every version and delete marker belonging to the file's key.
+// getAllObjectVersionIDs returns the IDs of every version and delete marker belonging to the file's key. All versions
+// come before all delete markers: removing the current marker while a version remains would make the file visible
+// again, so markers must be the last to go in case a delete fails partway.
 func (f *File) getAllObjectVersionIDs(client Client) ([]*string, error) {
 	key := utils.RemoveLeadingSlash(f.key)
 	bucket := f.Location().Authority().String()
@@ -602,15 +604,15 @@ func (f *File) getAllObjectVersionIDs(client Client) ([]*string, error) {
 		Prefix: &key,
 	}
 
-	var versionIDs []*string
+	var versionIDs, markerIDs []*string
 	var pastKey bool
-	collect := func(entryKey, versionID *string) {
+	collect := func(ids *[]*string, entryKey, versionID *string) {
 		// Prefix also matches other keys, such as "a.txt.bak" for "a.txt".
 		if aws.ToString(entryKey) != key {
 			pastKey = true
 			return
 		}
-		versionIDs = append(versionIDs, versionID)
+		*ids = append(*ids, versionID)
 	}
 	for {
 		page, err := client.ListObjectVersions(context.Background(), input)
@@ -619,16 +621,21 @@ func (f *File) getAllObjectVersionIDs(client Client) ([]*string, error) {
 		}
 
 		for i := range page.Versions {
-			collect(page.Versions[i].Key, page.Versions[i].VersionId)
+			collect(&versionIDs, page.Versions[i].Key, page.Versions[i].VersionId)
 		}
 		for i := range page.DeleteMarkers {
-			collect(page.DeleteMarkers[i].Key, page.DeleteMarkers[i].VersionId)
+			collect(&markerIDs, page.DeleteMarkers[i].Key, page.DeleteMarkers[i].VersionId)
 		}
 
 		// Keys are listed in order and the exact key sorts first, so once another key appears we're done.
 		// The markers are opaque (not always the bare key), so they can't be used to decide this.
 		if pastKey || !aws.ToBool(page.IsTruncated) {
-			return versionIDs, nil
+			return append(versionIDs, markerIDs...), nil
+		}
+		// Reissuing the same request would loop forever, so fail instead.
+		if page.NextKeyMarker == nil || (aws.ToString(page.NextKeyMarker) == aws.ToString(input.KeyMarker) &&
+			aws.ToString(page.NextVersionIdMarker) == aws.ToString(input.VersionIdMarker)) {
+			return nil, errTruncatedWithoutMarker
 		}
 		input = &s3.ListObjectVersionsInput{
 			Bucket:          &bucket,

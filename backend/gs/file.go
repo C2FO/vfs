@@ -863,9 +863,10 @@ func (f *File) getObjectGenerationHandles() ([]*storage.ObjectHandle, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Prefix also matches other objects, such as "a.txt.bak" for "a.txt".
+		// Prefix also matches other objects, such as "a.txt.bak" for "a.txt". Names are listed in order and the
+		// exact name sorts first, so once another appears we're done.
 		if attrs.Name != key {
-			continue
+			break
 		}
 		handle := client.Bucket(attrs.Bucket).Object(attrs.Name).Generation(attrs.Generation)
 		handles = append(handles, handle)

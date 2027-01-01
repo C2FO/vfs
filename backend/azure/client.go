@@ -276,7 +276,9 @@ func (a *DefaultClient) getBlobVersions(cli *container.Client, blobName string) 
 		Include: container.ListBlobsInclude{Versions: true},
 	})
 	var versions []*string
-	for pager.More() {
+	var pastBlob bool
+	// Names are listed in order and the exact name sorts first, so once another appears we're done.
+	for !pastBlob && pager.More() {
 		listBlob, err := pager.NextPage(ctx)
 		if err != nil {
 			return []*string{}, err
@@ -284,10 +286,13 @@ func (a *DefaultClient) getBlobVersions(cli *container.Client, blobName string) 
 
 		for _, item := range listBlob.Segment.BlobItems {
 			// Prefix also matches other blobs, such as "a.txt.bak" for "a.txt".
-			if item.Name == nil || *item.Name != blobName || item.VersionID == nil {
+			if item.Name == nil || *item.Name != blobName {
+				pastBlob = true
 				continue
 			}
-			versions = append(versions, item.VersionID)
+			if item.VersionID != nil {
+				versions = append(versions, item.VersionID)
+			}
 		}
 	}
 	return versions, nil

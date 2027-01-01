@@ -662,6 +662,89 @@ func (ts *fileTestSuite) TestDeleteWithAllVersionsOnlyDeletesExactKey() {
 	ts.Require().NoError(testFile.Delete(delete.WithAllVersions()))
 }
 
+// Removing the current delete marker while older versions remain would make the deleted file visible again, so no
+// marker may be deleted until every version on every page is gone.
+func (ts *fileTestSuite) TestDeleteWithAllVersionsDeletesMarkersLast() {
+	tests := []struct {
+		name     string
+		failOn   string
+		expected []string
+	}{
+		{name: "all deletes succeed", expected: []string{"ver1", "ver2", "marker1", "marker2"}},
+		{name: "later page version delete fails", failOn: "ver2", expected: []string{"ver1", "ver2"}},
+	}
+
+	for _, tt := range tests {
+		ts.Run(tt.name, func() {
+			ts.SetupTest()
+			key := utils.RemoveLeadingSlash(testFileName)
+			s3cliMock.EXPECT().ListObjectVersions(matchContext, mock.IsType((*s3.ListObjectVersionsInput)(nil))).
+				Return(&s3.ListObjectVersionsOutput{
+					Versions:            []types.ObjectVersion{{Key: &key, VersionId: new("ver1")}},
+					DeleteMarkers:       []types.DeleteMarkerEntry{{Key: &key, VersionId: new("marker1")}},
+					IsTruncated:         new(true),
+					NextKeyMarker:       &key,
+					NextVersionIdMarker: new("marker1"),
+				}, nil).Once()
+			s3cliMock.EXPECT().ListObjectVersions(matchContext, mock.IsType((*s3.ListObjectVersionsInput)(nil))).
+				Return(&s3.ListObjectVersionsOutput{
+					Versions:      []types.ObjectVersion{{Key: &key, VersionId: new("ver2")}},
+					DeleteMarkers: []types.DeleteMarkerEntry{{Key: &key, VersionId: new("marker2")}},
+				}, nil).Once()
+
+			var deleted []string
+			s3cliMock.EXPECT().DeleteObject(matchContext, mock.IsType((*s3.DeleteObjectInput)(nil))).
+				RunAndReturn(func(_ context.Context, in *s3.DeleteObjectInput, _ ...func(*s3.Options)) (*s3.DeleteObjectOutput, error) {
+					if in.VersionId == nil {
+						return &s3.DeleteObjectOutput{}, nil
+					}
+					deleted = append(deleted, *in.VersionId)
+					if *in.VersionId == tt.failOn {
+						return nil, errors.New("something went wrong")
+					}
+					return &s3.DeleteObjectOutput{}, nil
+				})
+
+			err := testFile.Delete(delete.WithAllVersions())
+			if tt.failOn == "" {
+				ts.Require().NoError(err)
+			} else {
+				ts.Require().Error(err)
+			}
+			ts.Equal(tt.expected, deleted)
+		})
+	}
+}
+
+func (ts *fileTestSuite) TestDeleteWithAllVersionsMarkersNotAdvancing() {
+	key := utils.RemoveLeadingSlash(testFileName)
+	tests := []struct {
+		name  string
+		pages int
+		next  *string
+	}{
+		{name: "no marker", pages: 1},
+		{name: "same marker again", pages: 2, next: &key},
+	}
+
+	for _, tt := range tests {
+		ts.Run(tt.name, func() {
+			ts.SetupTest()
+			s3cliMock.EXPECT().DeleteObject(matchContext, mock.IsType((*s3.DeleteObjectInput)(nil))).
+				Return(&s3.DeleteObjectOutput{}, nil).Once()
+			s3cliMock.EXPECT().ListObjectVersions(matchContext, mock.IsType((*s3.ListObjectVersionsInput)(nil))).
+				Return(&s3.ListObjectVersionsOutput{
+					Versions:      []types.ObjectVersion{{Key: &key, VersionId: new("ver1")}},
+					IsTruncated:   new(true),
+					NextKeyMarker: tt.next,
+				}, nil).Times(tt.pages)
+
+			err := testFile.Delete(delete.WithAllVersions())
+			ts.Require().ErrorIs(err, errTruncatedWithoutMarker)
+		})
+	}
+}
+
 func (ts *fileTestSuite) TestDeleteWithAllVersionsListError() {
 	s3cliMock.EXPECT().DeleteObject(matchContext, mock.IsType((*s3.DeleteObjectInput)(nil))).Return(&s3.DeleteObjectOutput{}, nil).Once()
 	s3cliMock.EXPECT().ListObjectVersions(matchContext, mock.IsType((*s3.ListObjectVersionsInput)(nil))).
