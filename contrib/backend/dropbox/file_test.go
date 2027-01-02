@@ -3,6 +3,7 @@ package dropbox
 import (
 	"errors"
 	"io"
+	iofs "io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -261,8 +262,12 @@ func (s *FileTestSuite) TestSeek() {
 func (s *FileTestSuite) TestDelete() {
 	s.Run("Success - deletes file", func() {
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.MatchedBy(func(arg *files.DeleteArg) bool {
-				return arg.Path == "/test/path/file.txt"
+				return arg.Path == "/test/path/file.txt" && arg.ParentRev == "rev1"
 			})).
 			Return(&files.DeleteResult{}, nil).
 			Once()
@@ -273,12 +278,64 @@ func (s *FileTestSuite) TestDelete() {
 
 	s.Run("Error - API error", func() {
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(nil, errors.New("api error")).
 			Once()
 
 		err := s.file.Delete()
 		s.Require().Error(err)
+	})
+
+	s.Run("Error - path names a folder", func() {
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FolderMetadata{}, nil).
+			Once()
+
+		// No DeleteV2 expectation: the mock fails the test if a delete is sent.
+		s.Require().ErrorIs(s.file.Delete(), errIsFolder)
+	})
+
+	s.Run("Error - file has no revision", func() {
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{}, nil).
+			Once()
+
+		// No DeleteV2 expectation: without a revision the delete would be unconditional.
+		s.Require().ErrorIs(s.file.Delete(), errNoRevision)
+	})
+
+	s.Run("Error - file disappears before the delete", func() {
+		gone := errors.New("path_lookup/not_found/.")
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
+			DeleteV2(mock.Anything).
+			Return(nil, gone).
+			Once()
+
+		err := s.file.Delete()
+		s.Require().ErrorIs(err, iofs.ErrNotExist)
+		s.Require().ErrorIs(err, gone)
+	})
+
+	s.Run("Error - metadata request fails", func() {
+		boom := errors.New("internal server error")
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(nil, boom).
+			Once()
+
+		err := s.file.Delete()
+		s.Require().ErrorIs(err, boom)
+		s.Require().NotErrorIs(err, iofs.ErrNotExist)
 	})
 }
 
@@ -860,6 +917,12 @@ func (s *FileTestSuite) TestMoveToLocation() {
 			path:       "/target/path/",
 		}
 
+		// Mock for the source check
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+
 		// Mock for CopyToFile internals
 		s.mockClient.EXPECT().
 			GetMetadata(mock.Anything).
@@ -872,6 +935,10 @@ func (s *FileTestSuite) TestMoveToLocation() {
 			Once()
 
 		// Mock for Delete
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
 		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(&files.DeleteResult{}, nil).
@@ -1099,6 +1166,12 @@ func (s *FileTestSuite) TestMoveToLocationDeleteError() {
 			path:       "/target/path/",
 		}
 
+		// Mock for the source check
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+
 		// Mock for CopyToFile
 		s.mockClient.EXPECT().
 			GetMetadata(mock.Anything).
@@ -1110,6 +1183,10 @@ func (s *FileTestSuite) TestMoveToLocationDeleteError() {
 			Once()
 
 		// Mock for Delete - fails
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
 		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(nil, errors.New("delete failed")).
@@ -1162,6 +1239,10 @@ func (s *FileTestSuite) TestDeleteWithTempFiles() {
 			Once()
 
 		// Then delete
+		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
 		s.mockClient.EXPECT().
 			DeleteV2(mock.Anything).
 			Return(&files.DeleteResult{}, nil).

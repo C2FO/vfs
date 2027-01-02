@@ -15,9 +15,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI workflows now run on pull requests that target the `v8` branch.
 - CHANGELOG validation in CI now compares against the pull request's base branch instead of always comparing against `main`.
 - The pre-commit CHANGELOG check on the `v8` branch now compares against `v8` instead of `main`, so a missing entry is caught before CI. The hook also works from linked worktrees and on commits that touch several modules ([#442](https://github.com/C2FO/vfs/issues/442)).
+- Synced the `v8` branch with `main` through v7.42.1, bringing in the fixes released since v7.41.0.
 
 ### Documentation
 - Documented that versions tagged from the `v8` development branch must be prereleases.
+
+## [[v7.42.1](https://github.com/C2FO/vfs/releases/tag/v7.42.1)] - 2027-01-01
+### Fixed
+- `sftp`: connecting without a port, e.g. `sftp://user@host/`, now uses port 22. Previously it always failed with `too many colons in address`, as did connecting to an IPv6 address.
+
+## [[v7.42.0](https://github.com/C2FO/vfs/releases/tag/v7.42.0)] - 2027-01-01
+### Added
+- `azure`: `BlobProperties` includes the blob's `ETag` ([#454](https://github.com/C2FO/vfs/issues/454)).
+
+### Fixed
+- `mem`, `s3`, `gs`, `azure`, `sftp`: moving a file onto itself no longer deletes it. The move succeeds and leaves the file as it is ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `sftp`: copying a file onto itself no longer truncates it ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `sftp`: moving a file that doesn't exist onto one that does no longer deletes the target before failing ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `sftp`: two files count as being on the same server when they use the same login, including one set with `Options.Username`, and when their hosts differ only in letter case or one leaves out the default port. Moves between different logins on one host now copy and delete instead of renaming with the source's login ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `s3`, `azure`: copying or moving a file to another server or storage account that uses the same credentials now writes to that server. Previously the copy ran on the source's server, and a move then deleted the source. Two custom clients that don't reveal their server are also copied by streaming unless they are the same client ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `sftp`: copying a file that has been partly read returns `vfs.ErrCopyToNotPossible`, as does moving it to another server or login. Previously only the rest of the file was copied, and a move then deleted the source ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `gs`: moving a missing file onto itself returns an error that matches `vfs.ErrNotExist` ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `ftp`: moving a missing file to a path on the same server returns an error that matches `fs.ErrNotExist` ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `os`: moving a file onto itself closes both handles, and a rename that fails on Windows with `Access is denied` no longer falls back to copying the file over itself ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `backend/testsuite`: `RunFileTests` checks these cases, so a third-party backend that loses a file this way now fails the suite.
+
+## [[v7.41.5](https://github.com/C2FO/vfs/releases/tag/v7.41.5)] - 2027-01-01
+### Fixed
+- The prenup lint task passes `--allow-parallel-runners`, so a commit that touches several modules no longer fails with `parallel golangci-lint is running` ([#442](https://github.com/C2FO/vfs/issues/442)).
+
+## [[v7.41.4](https://github.com/C2FO/vfs/releases/tag/v7.41.4)] - 2027-01-01
+### Fixed
+- `s3`, `gs`, `azure`: using a new `FileSystem` from several goroutines at once no longer races to create its client. Previously this was a data race, and callers could each end up with a different client.
+
+## [[v7.41.3](https://github.com/C2FO/vfs/releases/tag/v7.41.3)] - 2027-01-01
+### Fixed
+- `gs`, `azure`: `delete.WithAllVersions()` now deletes a file's older versions when its live version is already gone, for example when retrying after an earlier attempt failed part way. Previously it returned a not-found error and left them behind. A file with no versions at all still returns that error.
+
+## [[v7.41.2](https://github.com/C2FO/vfs/releases/tag/v7.41.2)] - 2027-01-01
+### Fixed
+- The prenup changelog check mounts the checkout and the shared git directory at their host paths, so `releasegen validate` can open a linked worktree ([#442](https://github.com/C2FO/vfs/issues/442)).
+
+## [[v7.41.1](https://github.com/C2FO/vfs/releases/tag/v7.41.1)] - 2027-01-01
+### Fixed
+- `delete.WithAllVersions()` now only acts on the file being deleted, not on every object whose name starts with its name. On `gs` this deleted other files (e.g. deleting `a.txt` also deleted `a.txt.bak`); `s3` and `azure` sent delete requests for other files' version IDs ([#438](https://github.com/C2FO/vfs/issues/438)).
+- `s3`: `delete.WithAllVersions()` now removes all versions when there is more than one page of them, and also removes the file's delete markers ([#438](https://github.com/C2FO/vfs/issues/438)).
 
 ## [[v7.41.0](https://github.com/C2FO/vfs/releases/tag/v7.41.0)] - 2026-12-10
 ### Security

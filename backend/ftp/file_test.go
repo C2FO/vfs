@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/textproto"
 	"os"
 	"path"
 	"strconv"
@@ -1022,6 +1023,42 @@ func (ts *fileTestSuite) TestMoveToFile_differentAuthority() {
 	err = sourceFile.MoveToFile(targetFile)
 	ts.Require().Error(err, "error should be returned from successful call to MoveToFile")
 	ts.Require().ErrorIs(err, readErr, "correct kind of error")
+}
+
+func (ts *fileTestSuite) TestRenameError() {
+	unavailable := &textproto.Error{Code: _ftp.StatusFileUnavailable, Msg: "RNFR command failed."}
+	tests := []struct {
+		name             string
+		err              error
+		statErr          error
+		expectStat       bool
+		expectedNotExist bool
+	}{
+		{name: "no error"},
+		{name: "another reply", err: &textproto.Error{Code: _ftp.StatusNotLoggedIn, Msg: "no"}},
+		{name: "missing file", err: unavailable, expectStat: true, statErr: unavailable, expectedNotExist: true},
+		{name: "existing file", err: unavailable, expectStat: true},
+		{name: "failed lookup", err: unavailable, expectStat: true, statErr: errors.New("connection lost")},
+	}
+	for _, tt := range tests {
+		ts.Run(tt.name, func() {
+			dc := mocks.NewDataConn(ts.T())
+			if tt.expectStat {
+				dc.EXPECT().IsTimePreciseInList().Return(true).Once()
+				dc.EXPECT().GetEntry("/src/hello.txt").Return(&_ftp.Entry{}, tt.statErr).Once()
+			}
+			dataConnGetterFunc = func(context.Context, authority.Authority, *FileSystem, *File, types.OpenType) (types.DataConn, error) {
+				return dc, nil
+			}
+			auth, err := authority.NewAuthority("user@host.com")
+			ts.Require().NoError(err)
+			file := &File{location: &Location{fileSystem: NewFileSystem(), authority: auth}, path: "/src/hello.txt"}
+
+			err = file.renameError(tt.err)
+			ts.Require().ErrorIs(err, tt.err)
+			ts.Equal(tt.expectedNotExist, errors.Is(err, os.ErrNotExist))
+		})
+	}
 }
 
 func (ts *fileTestSuite) TestMoveToFile_sameAuthority() {

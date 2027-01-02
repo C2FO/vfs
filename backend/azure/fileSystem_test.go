@@ -2,6 +2,7 @@ package azure
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -171,6 +172,25 @@ func (s *FileSystemTestSuite) TestClient() {
 
 	fs = NewFileSystem()
 	s.NotNil(fs.Client())
+}
+
+func (s *FileSystemTestSuite) TestClient_concurrentFirstUse() {
+	fs := NewFileSystem()
+	clients := make([]Client, 10)
+
+	var wg sync.WaitGroup
+	for i := range clients {
+		wg.Go(func() {
+			client, err := fs.Client()
+			s.NoError(err)
+			clients[i] = client
+		})
+	}
+	wg.Wait()
+
+	for _, client := range clients {
+		s.Same(clients[0], client, "every caller should share one client")
+	}
 }
 
 func TestAzureFileSystem(t *testing.T) {

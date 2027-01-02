@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **BREAKING CHANGE**: The module now requires `github.com/c2fo/vfs/v8`. Update imports from `github.com/c2fo/vfs/v7`.
 
+### Fixed
+- Synced the `v8` branch with `main` through v7.42.1.
+
+## [[contrib/backend/onedrive/v0.3.2](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fonedrive%2Fv0.3.2)] - 2027-01-01
+### Fixed
+- Moving a file onto itself no longer deletes it when the file had been read first, when it had not been uploaded yet, or when the target is opened through another `FileSystem` for the same drive. The move succeeds and leaves the file as it is. A move that only changes the letter case of the path no longer falls back to copying and deleting, which could also delete the file ([#454](https://github.com/C2FO/vfs/issues/454)).
+- Moving a missing file onto itself returns an error that matches `fs.ErrNotExist` ([#454](https://github.com/C2FO/vfs/issues/454)).
+
+## [[contrib/backend/onedrive/v0.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fonedrive%2Fv0.3.1)] - 2027-01-01
+### Documentation
+- Noted in the README that shortcuts to shared folders are not supported ([#400](https://github.com/C2FO/vfs/issues/400)).
+
 ## [[contrib/backend/onedrive/v0.3.0](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fonedrive%2Fv0.3.0)] - 2026-11-05
 ### Added
 - Native listing: `Location` implements `vfs.EntryLister`, so `list.Entries` reads each folder once, following Graph's paging, and reports every file's size and modification time from the listing instead of requesting them file by file. A location that does not exist, or lies below a file, lists nothing. A 401 ends a listing after being reported once, and a folder Graph refuses access to matches `fs.ErrPermission`.

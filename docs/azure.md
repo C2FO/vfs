@@ -424,7 +424,7 @@ CopyToLocation creates a copy of \*File, using the file's current name as the ne
 func (f *File) Delete(opts ...options.DeleteOption) error
 ```
 
-Delete deletes the file. If delete.AllVersions option is provided, each version of the file is deleted. NOTE: if soft deletion is enabled, it will mark all versions as soft deleted, and they will be removed by Azure as per soft deletion policy. Returns any error returned by the API.
+Delete deletes the file. If delete.AllVersions option is provided, each version of the file is deleted, even if only older versions remain. NOTE: if soft deletion is enabled, it will mark all versions as soft deleted, and they will be removed by Azure as per soft deletion policy. Returns any error returned by the API.
 
 <a name="File.Exists"></a>
 ### func \(\*File\) Exists
@@ -460,7 +460,7 @@ Location returns a Location instance for the file's current location.
 func (f *File) MoveToFile(file vfs.File) error
 ```
 
-MoveToFile copies the receiver to the specified file and deletes the original file.
+MoveToFile copies the receiver to the specified file and deletes the original file. Moving a file onto itself leaves it as it is.
 
 <a name="File.MoveToLocation"></a>
 ### func \(\*File\) MoveToLocation
@@ -469,7 +469,7 @@ MoveToFile copies the receiver to the specified file and deletes the original fi
 func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error)
 ```
 
-MoveToLocation copies the receiver to the passed location. After the copy succeeds, the original is deleted.
+MoveToLocation copies the receiver to the passed location. After the copy succeeds, the original is deleted. Moving a file to the location it is already in leaves it as it is.
 
 <a name="File.Name"></a>
 ### func \(\*File\) Name

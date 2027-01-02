@@ -387,8 +387,8 @@ func (lt *locationTestSuite) TestDeleteFile() {
 func (lt *locationTestSuite) TestDeleteFileWithAllVersionsOption() {
 	versOutput := s3.ListObjectVersionsOutput{
 		Versions: []types.ObjectVersion{
-			{VersionId: new("ver1")},
-			{VersionId: new("ver2")},
+			{Key: new("old/filename.txt"), VersionId: new("ver1")},
+			{Key: new("old/filename.txt"), VersionId: new("ver2")},
 		},
 	}
 	lt.s3cliMock.EXPECT().ListObjectVersions(matchContext, mock.IsType((*s3.ListObjectVersionsInput)(nil))).Return(&versOutput, nil)

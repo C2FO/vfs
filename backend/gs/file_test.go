@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"testing"
 	"testing/iotest"
 
 	"cloud.google.com/go/storage"
 	"github.com/fsouza/fake-gcs-server/fakestorage"
 	"github.com/stretchr/testify/suite"
+	"google.golang.org/api/iterator"
 
 	"github.com/c2fo/vfs/v8/options/delete"
 	"github.com/c2fo/vfs/v8/options/newfile"
@@ -275,6 +277,84 @@ func (ts *fileTestSuite) TestDeleteRemoveAllVersions() {
 	handles, err = f.getObjectGenerationHandles()
 	ts.Require().NoError(err, "Shouldn't fail getting object generation handles")
 	ts.Nil(handles)
+}
+
+func (ts *fileTestSuite) TestDeleteRemoveAllVersionsKeepsPrefixSiblings() {
+	bucketName := "bucki"
+	objectName := "some/path/a.txt"
+	siblings := []string{objectName + ".bak", objectName + "2", objectName + "/child"}
+
+	for _, versioned := range []bool{true, false} {
+		ts.Run(fmt.Sprintf("versioned=%t", versioned), func() {
+			server := fakestorage.NewServer(Objects{})
+			defer server.Stop()
+			server.CreateBucketWithOpts(fakestorage.CreateBucketOpts{Name: bucketName, VersioningEnabled: versioned})
+			for _, name := range append([]string{objectName}, siblings...) {
+				for _, content := range []string{"first", "second"} {
+					server.CreateObject(fakestorage.Object{
+						ObjectAttrs: fakestorage.ObjectAttrs{BucketName: bucketName, Name: name},
+						Content:     []byte(content),
+					})
+				}
+			}
+
+			fs := NewFileSystem(WithClient(server.Client()))
+			file, err := fs.NewFile(bucketName, "/"+objectName)
+			ts.Require().NoError(err)
+
+			// generations returns every generation per object name under the file's key.
+			generations := func() map[string][]int64 {
+				found := map[string][]int64{}
+				it := server.Client().Bucket(bucketName).
+					Objects(ts.T().Context(), &storage.Query{Versions: true, Prefix: objectName})
+				for {
+					attrs, err := it.Next()
+					if errors.Is(err, iterator.Done) {
+						return found
+					}
+					ts.Require().NoError(err)
+					found[attrs.Name] = append(found[attrs.Name], attrs.Generation)
+				}
+			}
+			expected := generations()
+			ts.Require().NotEmpty(expected[objectName])
+			maps.DeleteFunc(expected, func(name string, _ []int64) bool { return name == objectName })
+
+			ts.Require().NoError(file.Delete(delete.WithAllVersions()))
+
+			ts.Equal(expected, generations())
+		})
+	}
+}
+
+func (ts *fileTestSuite) TestDeleteRemoveAllVersionsWithoutLiveObject() {
+	bucketName := "bucki"
+	objectName := "some/path/file.txt"
+	server := fakestorage.NewServer(Objects{})
+	defer server.Stop()
+	server.CreateBucketWithOpts(fakestorage.CreateBucketOpts{Name: bucketName, VersioningEnabled: true})
+	for _, content := range []string{"first", "second"} {
+		server.CreateObject(fakestorage.Object{
+			ObjectAttrs: fakestorage.ObjectAttrs{BucketName: bucketName, Name: objectName},
+			Content:     []byte(content),
+		})
+	}
+	fs := NewFileSystem(WithClient(server.Client()))
+	file, err := fs.NewFile(bucketName, "/"+objectName)
+	ts.Require().NoError(err)
+
+	ts.Require().NoError(file.Delete())
+	handles, err := file.(*File).getObjectGenerationHandles()
+	ts.Require().NoError(err)
+	ts.Require().NotEmpty(handles, "deleting the live object should leave noncurrent versions behind")
+
+	ts.Require().NoError(file.Delete(delete.WithAllVersions()), "noncurrent versions should be deleted without a live object")
+	handles, err = file.(*File).getObjectGenerationHandles()
+	ts.Require().NoError(err)
+	ts.Empty(handles)
+
+	ts.Require().ErrorIs(file.Delete(delete.WithAllVersions()), storage.ErrObjectNotExist,
+		"a file with no live object and no versions is still an error")
 }
 
 func (ts *fileTestSuite) TestWrite() {

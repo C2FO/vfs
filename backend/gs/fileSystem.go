@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"sync"
 
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/option"
@@ -21,11 +22,14 @@ const name = "Google Cloud Storage"
 
 // FileSystem implements vfs.FileSystem for the GCS file system.
 type FileSystem struct {
-	client        *storage.Client
-	ctx           context.Context
-	options       Options
-	clientCreator ClientCreator
-	retryer       Retryer
+	clientMu sync.Mutex // guards the lazy creation in Client
+	client   *storage.Client
+	// clientFromOptions is set when Client created the client, rather than the caller supplying it.
+	clientFromOptions bool
+	ctx               context.Context
+	options           Options
+	clientCreator     ClientCreator
+	retryer           Retryer
 }
 
 var noOpRetryer Retryer = func(wrapped func() error) error {
@@ -122,6 +126,9 @@ func (fs *FileSystem) Scheme() string {
 // Client returns the underlying google storage client, creating it, if necessary
 // See Overview for authentication resolution
 func (fs *FileSystem) Client() (*storage.Client, error) {
+	fs.clientMu.Lock()
+	defer fs.clientMu.Unlock()
+
 	if fs.client == nil {
 		gsClientOpts, err := parseClientOptions(fs.ctx, fs.options)
 		if err != nil {
@@ -132,6 +139,7 @@ func (fs *FileSystem) Client() (*storage.Client, error) {
 			return nil, err
 		}
 		fs.client = client
+		fs.clientFromOptions = true
 	}
 	return fs.client, nil
 }
@@ -182,6 +190,7 @@ func (fs *FileSystem) WithContext(ctx context.Context) *FileSystem {
 //	fs := gs.NewFileSystem().WithOptions(opts)
 func (fs *FileSystem) WithClient(client *storage.Client) *FileSystem {
 	fs.client = client
+	fs.clientFromOptions = false
 	return fs
 }
 

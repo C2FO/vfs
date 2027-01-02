@@ -11,6 +11,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/contrib/backend/dropbox/v2`, and the module requires `github.com/c2fo/vfs/v8`. Update imports of both.
 
+### Fixed
+- Synced the `v8` branch with `main` through v7.42.1.
+
+## [[contrib/backend/dropbox/v1.3.4](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.4)] - 2027-01-01
+### Fixed
+- `File.MoveToFile` onto the same file now succeeds and leaves it as it is, like `MoveToLocation`. Previously it returned a `cant_move_folder_into_itself` error. This includes paths that differ only in letter case, which Dropbox can't rename, and two file systems that use the same account ([#454](https://github.com/C2FO/vfs/issues/454)).
+- `MoveToLocation` returns `vfs.ErrCopyToNotPossible` for a partly read file whichever `FileSystem` the location belongs to, and moving a new file that has not been uploaded yet onto itself through another `FileSystem` no longer deletes it ([#454](https://github.com/C2FO/vfs/issues/454)).
+- Copying or moving a file returns an error when uploading the target fails. Previously the copy reported success, and a move to another account or file system then deleted the source ([#454](https://github.com/C2FO/vfs/issues/454)).
+
+## [[contrib/backend/dropbox/v1.3.3](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.3)] - 2027-01-01
+### Fixed
+- Copying a file onto itself, or moving it to the location it is already in, no longer deletes it. Both now succeed and leave the file unchanged, including when the names differ only in letter case. Copying a file that does not exist onto one that does now returns an error that matches `fs.ErrNotExist` and no longer deletes the existing file ([#453](https://github.com/C2FO/vfs/issues/453)).
+
+## [[contrib/backend/dropbox/v1.3.2](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.2)] - 2027-01-01
+### Fixed
+- `File.Delete` and `Location.DeleteFile` no longer delete a folder and everything in it when the path names a folder. They return an error and delete nothing. Copying a file onto a path that names a folder no longer deletes that folder either. A delete also fails if the file is changed by someone else while it is being deleted. `MoveToLocation` within Dropbox also returns an error for a folder, before copying anything; use `MoveToFile` to move a folder. Each delete now makes one extra request ([#449](https://github.com/C2FO/vfs/issues/449)).
+- Deleting a file that does not exist now returns an error that matches `fs.ErrNotExist`.
+
+## [[contrib/backend/dropbox/v1.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.1)] - 2027-01-01
+### Fixed
+- Using a new `FileSystem` from several goroutines at once no longer races to create its client. Previously this was a data race, and callers could each end up with a different client.
+
 ## [[contrib/backend/dropbox/v1.3.0](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.0)] - 2026-11-03
 ### Added
 - `Location` implements `vfs.EntryLister`, so `list.Entries` lists natively: each folder is read with `list_folder` and `list_folder/continue`, only as the listing reaches it, and every file carries its size and server modification time from the listing, so reading them makes no further request. An authentication failure ends the listing after it is reported once, and cancelling the context stops further requests ([#389](https://github.com/C2FO/vfs/issues/389)).

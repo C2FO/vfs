@@ -546,6 +546,7 @@ type File interface {
     //   * Upon success, a vfs.File, representing the file at the new location, will be returned.
     //   * In the case of an error, nil is returned for the file.
     //   * When moving within the same Scheme, native move/rename should be used where possible.
+    //   * Moving a file to the location it is already in succeeds and leaves the file as it is.
     //   * If the file already exists, the contents will be overwritten with the current file's contents.
     //   * Unless Seek position is at 0,0 a vfs.ErrCopyToNotPossible will be returned
     //   * MoveToLocation will Close both the source and target Files which therefore can't be appended to without first
@@ -556,7 +557,8 @@ type File interface {
     //
     //   * If the file already exists, the contents will be overwritten with the current file's contents.
     //   * Unless Seek position is at 0,0 a vfs.ErrCopyToNotPossible will be returned
-    //   * The current instance of the file will be removed.
+    //   * The current instance of the file will be removed, unless it is moved onto itself, which succeeds and leaves the
+    //     file as it is.
     //   * MoveToFile will Close both the source and target Files which therefore can't be appended to without first
     //     calling Seek() to move the cursor to the end of the file.
     MoveToFile(file File) error

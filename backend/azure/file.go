@@ -16,6 +16,7 @@ import (
 	"github.com/c2fo/vfs/v8"
 	"github.com/c2fo/vfs/v8/backend"
 	"github.com/c2fo/vfs/v8/backend/azure/types"
+	"github.com/c2fo/vfs/v8/backend/internal/samefile"
 	"github.com/c2fo/vfs/v8/options"
 	"github.com/c2fo/vfs/v8/options/delete"
 	"github.com/c2fo/vfs/v8/options/newfile"
@@ -600,7 +601,8 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 	}
 
 	if azFile, ok := file.(*File); ok {
-		if f.isSameAuth(azFile) {
+		// Copy runs on the source's account, so it can't reach a target on another one.
+		if f.isSameAuth(azFile) && compareServers(f.location.fileSystem, azFile.location.fileSystem) == samefile.Same {
 			client, err := f.location.fileSystem.Client()
 			if err != nil {
 				return utils.WrapCopyToFileError(err)
@@ -634,27 +636,35 @@ func (f *File) CopyToFile(file vfs.File) (err error) {
 }
 
 // MoveToLocation copies the receiver to the passed location. After the copy succeeds, the original is deleted.
+// Moving a file to the location it is already in leaves it as it is.
 func (f *File) MoveToLocation(location vfs.Location) (vfs.File, error) {
-	newFile, err := f.CopyToLocation(location)
+	var opts []options.NewFileOption
+	if ct := contentTypeOption(f.opts); ct != nil {
+		opts = append(opts, ct)
+	}
+	target, err := location.NewFile(f.Name(), opts...)
 	if err != nil {
 		return nil, utils.WrapMoveToLocationError(err)
 	}
 
-	return newFile, f.Delete()
+	copied, err := f.move(target)
+	if err != nil && !copied {
+		return nil, utils.WrapMoveToLocationError(err)
+	}
+	return target, utils.WrapMoveToLocationError(err)
 }
 
-// MoveToFile copies the receiver to the specified file and deletes the original file.
+// MoveToFile copies the receiver to the specified file and deletes the original file. Moving a file onto itself leaves
+// it as it is.
 func (f *File) MoveToFile(file vfs.File) error {
-	if err := f.CopyToFile(file); err != nil {
-		return utils.WrapMoveToFileError(err)
-	}
-
-	return f.Delete()
+	_, err := f.move(file)
+	return utils.WrapMoveToFileError(err)
 }
 
 // Delete deletes the file.
-// If delete.AllVersions option is provided, each version of the file is deleted. NOTE: if soft deletion is enabled,
-// it will mark all versions as soft deleted, and they will be removed by Azure as per soft deletion policy.
+// If delete.AllVersions option is provided, each version of the file is deleted, even if only older versions remain.
+// NOTE: if soft deletion is enabled, it will mark all versions as soft deleted, and they will be removed by Azure as
+// per soft deletion policy.
 // Returns any error returned by the API.
 func (f *File) Delete(opts ...options.DeleteOption) error {
 	if err := f.Close(); err != nil {
@@ -676,7 +686,19 @@ func (f *File) Delete(opts ...options.DeleteOption) error {
 	}
 
 	if err := client.Delete(f); err != nil {
-		return utils.WrapDeleteError(err)
+		purger, ok := client.(versionPurger)
+		if !allVersions || !ok || !bloberror.HasCode(err, bloberror.BlobNotFound) {
+			return utils.WrapDeleteError(err)
+		}
+		purged, purgeErr := purger.purgeVersions(f)
+		if purgeErr != nil {
+			return utils.WrapDeleteError(purgeErr)
+		}
+		if purged == 0 {
+			// Without a current blob or any older version, the file doesn't exist.
+			return utils.WrapDeleteError(err)
+		}
+		return nil
 	}
 
 	if allVersions {

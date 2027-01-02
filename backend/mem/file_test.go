@@ -709,6 +709,21 @@ func (f *streamTrackingFile) AbortWrite(err error) {
 	f.abortErr = err
 }
 
+func (s *memFileTest) TestMoveOntoItselfDiscardsTargetWrite() {
+	_, err := s.testFile.Write([]byte("content"))
+	s.Require().NoError(err)
+	s.Require().NoError(s.testFile.Close())
+	target, err := s.testFile.Location().NewFile(s.testFile.Name())
+	s.Require().NoError(err)
+	_, err = target.Write([]byte("draft"))
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.testFile.MoveToFile(target))
+	got, err := io.ReadAll(s.testFile)
+	s.Require().NoError(err)
+	s.Equal("content", string(got))
+}
+
 func (s *memFileTest) TestCopyToFileBeginsSequentialWrite() {
 	_, err := s.testFile.Write([]byte("hello world"))
 	s.Require().NoError(err)

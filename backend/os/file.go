@@ -12,6 +12,7 @@ import (
 
 	"github.com/c2fo/vfs/v8"
 	"github.com/c2fo/vfs/v8/backend"
+	"github.com/c2fo/vfs/v8/backend/internal/samefile"
 	"github.com/c2fo/vfs/v8/options"
 	"github.com/c2fo/vfs/v8/utils"
 )
@@ -244,7 +245,12 @@ func (f *File) Location() vfs.Location {
 }
 
 // MoveToFile move a file. It accepts a target vfs.File and returns an error, if any.
+// Moving a file onto itself leaves it as it is.
 func (f *File) MoveToFile(file vfs.File) error {
+	if target, ok := file.(*File); ok && osFilePath(f) == osFilePath(target) {
+		return utils.WrapMoveToFileError(f.keep(target))
+	}
+
 	if f.file != nil {
 		// validate seek is at 0,0 before doing copy
 		if err := backend.ValidateCopySeekPosition(f); err != nil {
@@ -263,6 +269,21 @@ func (f *File) MoveToFile(file vfs.File) error {
 	return f.Delete()
 }
 
+// keep completes a move of f onto target when both name the same file. Any write target has not committed is discarded.
+func (f *File) keep(target *File) error {
+	if target != f && target.tempFile != nil {
+		if err := errors.Join(target.tempFile.Close(), os.Remove(target.tempFile.Name())); err != nil {
+			return err
+		}
+		target.tempFile = nil
+	}
+	var cursorErr error
+	if f.cursorPos != 0 {
+		cursorErr = vfs.ErrCopyToNotPossible
+	}
+	return samefile.KeepAt(f, target, cursorErr)
+}
+
 // safeOsRename will attempt to do an os.Rename. If error is "invalid cross-device link" (where one OS file is on a
 // different device/volume than the other), then fall back to doing a copy-delete.
 func safeOsRename(srcName, dstName string) error {
@@ -272,16 +293,28 @@ func safeOsRename(srcName, dstName string) error {
 		if errors.As(err, &e) && (e.Err.Error() == osCrossDeviceLinkError ||
 			(runtime.GOOS == "windows" && e.Err.Error() == "Access is denied.")) {
 			// do cross-device renaming
-			if err := osCopy(srcName, dstName); err != nil {
-				return err
-			}
-			// delete original file
-			return os.Remove(srcName)
+			return moveByCopy(srcName, dstName, err)
 		}
 		// return non-CrossDeviceLink error
 		return err
 	}
 	return nil
+}
+
+// moveByCopy copies srcName to dstName and then removes it, for a rename that failed with renameErr. Two names for one file
+// (for example, names that differ in letter case on Windows) return renameErr, because the copy would truncate the file.
+func moveByCopy(srcName, dstName string, renameErr error) error {
+	src, err := os.Stat(srcName)
+	if err != nil {
+		return err
+	}
+	if dst, err := os.Stat(dstName); err == nil && os.SameFile(src, dst) {
+		return renameErr
+	}
+	if err := osCopy(srcName, dstName); err != nil {
+		return err
+	}
+	return os.Remove(srcName)
 }
 
 // osCopy just io.Copy's the os files

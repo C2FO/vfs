@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	iofs "io/fs"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox"
 	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox/files"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -334,6 +337,198 @@ func (s *FakeServerTestSuite) TestListPagination() {
 	s.Require().NoError(err)
 	s.ElementsMatch(expected, got, "every file exactly once across pages")
 	s.Positive(s.fake.calls("list_folder/continue"))
+}
+
+// racingClient runs afterMetadata between the metadata request and whatever the backend sends next.
+type racingClient struct {
+	Client
+	afterMetadata func()
+}
+
+func (c racingClient) GetMetadata(arg *files.GetMetadataArg) (files.IsMetadata, error) {
+	metadata, err := c.Client.GetMetadata(arg)
+	c.afterMetadata()
+	return metadata, err
+}
+
+func (s *FakeServerTestSuite) upload(path, content string) {
+	arg := files.NewUploadArg(path)
+	arg.Mode = &files.WriteMode{Tagged: dropbox.Tagged{Tag: files.WriteModeOverwrite}}
+	_, err := s.client.Upload(arg, strings.NewReader(content))
+	s.Require().NoError(err)
+}
+
+func (s *FakeServerTestSuite) requireExists(path string) {
+	_, err := s.client.GetMetadata(files.NewGetMetadataArg(path))
+	s.Require().NoError(err, "%s must still exist", path)
+}
+
+func (s *FakeServerTestSuite) TestDeleteNeverRemovesFolder() {
+	fs := NewFileSystem(WithClient(s.client))
+	loc, err := fs.NewLocation("", "/base/")
+	s.Require().NoError(err)
+	s.upload("/base/reports/a.txt", "a")
+	s.upload("/base/plain.txt", "b")
+
+	s.Run("DeleteFile", func() {
+		s.Require().ErrorIs(loc.DeleteFile("reports"), errIsFolder)
+		s.requireExists("/base/reports/a.txt")
+	})
+
+	s.Run("copying a file onto the folder", func() {
+		src, err := loc.NewFile("plain.txt")
+		s.Require().NoError(err)
+		target, err := loc.NewFile("reports")
+		s.Require().NoError(err)
+		s.Require().ErrorIs(src.CopyToFile(target), errIsFolder)
+		s.requireExists("/base/reports/a.txt")
+	})
+
+	s.Run("moving the folder to a location", func() {
+		src, err := loc.NewFile("reports")
+		s.Require().NoError(err)
+		target, err := fs.NewLocation("", "/archive/")
+		s.Require().NoError(err)
+
+		_, err = src.MoveToLocation(target)
+		s.Require().ErrorIs(err, errIsFolder)
+		s.requireExists("/base/reports/a.txt")
+		_, err = s.client.GetMetadata(files.NewGetMetadataArg("/archive/reports"))
+		s.Require().Error(err, "nothing may be left at the destination")
+	})
+
+	s.Run("a missing file", func() {
+		s.Require().ErrorIs(loc.DeleteFile("missing.txt"), iofs.ErrNotExist)
+	})
+
+	s.Run("a file is still deleted", func() {
+		s.Require().NoError(loc.DeleteFile("plain.txt"))
+		_, err := s.client.GetMetadata(files.NewGetMetadataArg("/base/plain.txt"))
+		s.Require().Error(err)
+	})
+}
+
+func (s *FakeServerTestSuite) TestDeleteRefusedWhenPathChanges() {
+	tests := []struct {
+		name     string
+		change   func()
+		survivor string
+	}{
+		{
+			name:     "file is overwritten",
+			change:   func() { s.upload("/base/a.txt", "new") },
+			survivor: "/base/a.txt",
+		},
+		{
+			name: "file is replaced by a folder",
+			change: func() {
+				_, err := s.client.DeleteV2(files.NewDeleteArg("/base/a.txt"))
+				s.Require().NoError(err)
+				s.upload("/base/a.txt/inner.txt", "new")
+			},
+			survivor: "/base/a.txt/inner.txt",
+		},
+	}
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			s.upload("/base/a.txt", "old")
+			fs := NewFileSystem(WithClient(racingClient{Client: s.client, afterMetadata: tt.change}))
+			f, err := fs.NewFile("", "/base/a.txt")
+			s.Require().NoError(err)
+
+			s.Require().Error(f.Delete())
+			s.requireExists(tt.survivor)
+		})
+	}
+}
+
+func (s *FakeServerTestSuite) TestCopyKeepsFiles() {
+	tests := []struct {
+		name        string
+		operation   func(fs *FileSystem) error
+		expectError bool
+	}{
+		{
+			name: "copy onto itself",
+			operation: func(fs *FileSystem) error {
+				return copyFile(fs, "/base/a.txt", "/base/a.txt")
+			},
+		},
+		{
+			name: "copy onto itself with different letter case",
+			operation: func(fs *FileSystem) error {
+				return copyFile(fs, "/base/a.txt", "/Base/A.txt")
+			},
+		},
+		{
+			name: "move to the location it is already in",
+			operation: func(fs *FileSystem) error {
+				src, err := fs.NewFile("", "/base/a.txt")
+				if err != nil {
+					return err
+				}
+				_, err = src.MoveToLocation(src.Location())
+				return err
+			},
+		},
+		{
+			name: "move onto itself",
+			operation: func(fs *FileSystem) error {
+				src, err := fs.NewFile("", "/base/a.txt")
+				if err != nil {
+					return err
+				}
+				dst, err := fs.NewFile("", "/base/a.txt")
+				if err != nil {
+					return err
+				}
+				return src.MoveToFile(dst)
+			},
+		},
+		{
+			name: "copy a missing file onto an existing one",
+			operation: func(fs *FileSystem) error {
+				return copyFile(fs, "/base/missing.txt", "/base/a.txt")
+			},
+			expectError: true,
+		},
+	}
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			fake, client := newFakeClient(s.T())
+			_, err := client.Upload(files.NewUploadArg("/base/a.txt"), strings.NewReader("content"))
+			s.Require().NoError(err)
+
+			err = tt.operation(NewFileSystem(WithClient(client)))
+			if tt.expectError {
+				s.Require().ErrorIs(err, iofs.ErrNotExist)
+			} else {
+				s.Require().NoError(err)
+			}
+			s.Zero(fake.calls("delete_v2"), "nothing may be deleted")
+
+			_, body, err := client.Download(files.NewDownloadArg("/base/a.txt"))
+			s.Require().NoError(err)
+			defer func() { _ = body.Close() }()
+			content, err := io.ReadAll(body)
+			s.Require().NoError(err)
+			s.Equal("content", string(content))
+		})
+	}
+}
+
+func copyFile(fs *FileSystem, from, to string) error {
+	src, err := fs.NewFile("", from)
+	if err != nil {
+		return err
+	}
+	dst, err := fs.NewFile("", to)
+	if err != nil {
+		return err
+	}
+	return src.CopyToFile(dst)
 }
 
 func (s *FakeServerTestSuite) TestRelocationIntoItselfRefused() {

@@ -394,8 +394,12 @@ func (s *LocationTestSuite) TestNewFile() {
 func (s *LocationTestSuite) TestDeleteFile() {
 	s.Run("Success - deletes file", func() {
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.MatchedBy(func(arg *files.DeleteArg) bool {
-				return arg.Path == "/test/path/file.txt"
+				return arg.Path == "/test/path/file.txt" && arg.ParentRev == "rev1"
 			})).
 			Return(&files.DeleteResult{}, nil).
 			Once()
@@ -498,6 +502,10 @@ func (s *LocationTestSuite) TestListErrors() {
 			name: "DeleteFile - client error",
 			setupMock: func() {
 				s.mockClient.EXPECT().
+					GetMetadata(mock.Anything).
+					Return(&files.FileMetadata{Rev: "rev1"}, nil).
+					Once()
+				s.mockClient.EXPECT().
 					DeleteV2(mock.Anything).
 					Return(nil, errors.New("delete failed")).
 					Once()
@@ -590,8 +598,12 @@ func (s *LocationTestSuite) TestAuthority() {
 func (s *LocationTestSuite) TestDeleteFileSuccess() {
 	s.Run("Success - deletes file", func() {
 		s.mockClient.EXPECT().
+			GetMetadata(mock.Anything).
+			Return(&files.FileMetadata{Rev: "rev1"}, nil).
+			Once()
+		s.mockClient.EXPECT().
 			DeleteV2(mock.MatchedBy(func(arg *files.DeleteArg) bool {
-				return arg.Path == "/test/path/delete.txt"
+				return arg.Path == "/test/path/delete.txt" && arg.ParentRev == "rev1"
 			})).
 			Return(&files.DeleteResult{}, nil).
 			Once()

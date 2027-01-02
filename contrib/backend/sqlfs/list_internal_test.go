@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
@@ -161,7 +162,7 @@ func (s *TransientTestSuite) TestListQueryIsBoundedByTheOperationTimeout() {
 			return nil, ctx.Err()
 		}).Once()
 
-	loc, err := s.newFS(mq).NewLocation("documents", "/")
+	loc, err := s.newFS(mq, WithOperationTimeout(50*time.Millisecond)).NewLocation("documents", "/")
 	s.Require().NoError(err)
 	_, err = list.Collect(loc.(vfs.EntryLister).ListEntries(context.Background()))
 	s.Require().ErrorIs(err, ErrTimeout)

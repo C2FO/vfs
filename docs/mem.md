@@ -178,7 +178,7 @@ Location simply returns the file's underlying location struct pointer
 func (f *File) MoveToFile(file vfs.File) error
 ```
 
-MoveToFile creates a newFile, and moves it to "file". The receiver is always deleted \(since it's being "moved"\)
+MoveToFile creates a newFile, and moves it to "file". The receiver is deleted \(since it's being "moved"\), unless "file" is the same file, which is left as it is.
 
 <a name="File.MoveToLocation"></a>
 ### func \(\*File\) MoveToLocation

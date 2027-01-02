@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"sync"
 
 	"github.com/c2fo/vfs/v8"
 	"github.com/c2fo/vfs/v8/backend"
@@ -27,7 +28,8 @@ var (
 
 // FileSystem implements vfs.FileSystem for the S3 file system.
 type FileSystem struct {
-	client Client
+	clientMu sync.Mutex // guards the lazy creation in Client
+	client   Client
 	// clientErr defers reporting a client supplied through the chainable WithClient method, which
 	// can't return an error itself, until the client is actually resolved.
 	clientErr error
@@ -117,6 +119,9 @@ func (fs *FileSystem) Scheme() string {
 // Client returns the underlying aws s3 client, creating it, if necessary
 // See Overview for authentication resolution
 func (fs *FileSystem) Client() (Client, error) {
+	fs.clientMu.Lock()
+	defer fs.clientMu.Unlock()
+
 	if fs.clientErr != nil {
 		return nil, fs.clientErr
 	}
