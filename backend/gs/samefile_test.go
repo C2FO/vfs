@@ -13,8 +13,8 @@ import (
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/internal/samefile"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/internal/samefile"
 )
 
 const (

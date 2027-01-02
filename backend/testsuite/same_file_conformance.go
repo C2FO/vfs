@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/utils"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/utils"
 )
 
 // runSameFileTests checks that copying or moving a file onto itself never loses it, and that a move whose source is

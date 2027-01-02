@@ -8,8 +8,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/internal/samefile"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/internal/samefile"
 )
 
 var errNoProperties = errors.New("the client returned no properties")

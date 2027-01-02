@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/mock"
 
-	"github.com/c2fo/vfs/v7"
+	"github.com/c2fo/vfs/v8"
 
 	"github.com/c2fo/vfs/contrib/backend/gdrive/mocks"
 	"github.com/c2fo/vfs/contrib/backend/gdrive/types"

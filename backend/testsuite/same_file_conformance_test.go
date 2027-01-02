@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/c2fo/vfs/v7/backend/mem"
+	"github.com/c2fo/vfs/v8/backend/mem"
 )
 
 func TestSameFile(t *testing.T) {

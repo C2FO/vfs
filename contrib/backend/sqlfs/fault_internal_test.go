@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	_ "modernc.org/sqlite"
 
-	"github.com/c2fo/vfs/v7/options"
+	"github.com/c2fo/vfs/v8/options"
 )
 
 type codedError struct{ code int }

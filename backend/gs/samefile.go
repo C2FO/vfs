@@ -8,8 +8,8 @@ import (
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/googleapi"
 
-	"github.com/c2fo/vfs/v7"
-	"github.com/c2fo/vfs/v7/backend/internal/samefile"
+	"github.com/c2fo/vfs/v8"
+	"github.com/c2fo/vfs/v8/backend/internal/samefile"
 )
 
 // objectID identifies the current version of an object. A generation is only unique within one server, so the size,

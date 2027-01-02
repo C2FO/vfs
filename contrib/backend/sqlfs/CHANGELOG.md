@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **BREAKING CHANGE**: The module now requires `github.com/c2fo/vfs/v8`. Update imports from `github.com/c2fo/vfs/v7`.
 
+### Fixed
+- Synced the `v8` branch with `main` through v7.42.1.
+
 ## [[contrib/backend/sqlfs/v0.3.1](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fsqlfs%2Fv0.3.1)] - 2027-01-01
 ### Fixed
 - Test only: `TestRetryTransientErrors` no longer times out intermittently on slow CI runners; `TransientTestSuite.newFS` now uses the default operation timeout and only tests expecting a timeout set a short one ([#439](https://github.com/C2FO/vfs/issues/439)).

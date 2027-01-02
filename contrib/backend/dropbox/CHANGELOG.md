@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **BREAKING CHANGE**: The module path is now `github.com/c2fo/vfs/contrib/backend/dropbox/v2`, and the module requires `github.com/c2fo/vfs/v8`. Update imports of both.
 
+### Fixed
+- Synced the `v8` branch with `main` through v7.42.1.
+
 ## [[contrib/backend/dropbox/v1.3.4](https://github.com/C2FO/vfs/releases/tag/contrib%2Fbackend%2Fdropbox%2Fv1.3.4)] - 2027-01-01
 ### Fixed
 - `File.MoveToFile` onto the same file now succeeds and leaves it as it is, like `MoveToLocation`. Previously it returned a `cant_move_folder_into_itself` error. This includes paths that differ only in letter case, which Dropbox can't rename, and two file systems that use the same account ([#454](https://github.com/C2FO/vfs/issues/454)).
